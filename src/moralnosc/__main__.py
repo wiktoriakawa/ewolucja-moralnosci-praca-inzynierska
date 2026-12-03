@@ -79,7 +79,12 @@ def main(argv: list[str] | None = None) -> int:
             if katalog.exists() and (not katalog.is_dir() or any(katalog.iterdir())):
                 raise ValueError("Przebieg z animacją wymaga nowego lub pustego katalogu wyników.")
             fps = 20 if argumenty.fps is None else argumenty.fps
-            nagranie = NagraniePokolen(katalog / "animacje", pokolenia, fps=fps)
+            nagranie = NagraniePokolen(
+                katalog / "animacje",
+                pokolenia,
+                c_max=cfg["zasoby"]["c_max"],
+                fps=fps,
+            )
     except (ValueError, OSError) as blad:
         print(f"Błąd ustawień animacji: {blad}", file=sys.stderr)
         return 2

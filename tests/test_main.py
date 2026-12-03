@@ -6,6 +6,7 @@ from PIL import Image
 import pytest
 
 from moralnosc import __main__ as cli
+from moralnosc.animacja import KOLOR_AGENTA
 from moralnosc.konfiguracja import BladKonfiguracji
 
 
@@ -115,7 +116,7 @@ def test_animacja_zapisuje_ostatni_krok_przy_wymarciu(tmp_path, capsys):
     assert "pominięto animacje pokoleń [1]" in capsys.readouterr().out
     with Image.open(animacje / "pokolenie_000.gif") as gif:
         assert gif.n_frames == 2  # Klatka początkowa i krok, w którym zginęli wszyscy.
-        kolor_agenta = (14, 112, 114)
+        kolor_agenta = KOLOR_AGENTA
         assert kolor_agenta in {kolor for _, kolor in gif.convert("RGB").getcolors()}
         gif.seek(1)
         assert kolor_agenta not in {kolor for _, kolor in gif.convert("RGB").getcolors()}
