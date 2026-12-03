@@ -20,7 +20,7 @@ def _konfiguracja() -> dict:
             "przebieg": {"ziarno": 1, "pokolenia": 1, "kroki": 2},
             "populacja": {"N": 2},
             "zasoby": {"alfa": 1.0},
-            "koszty": {"s": 1.0, "x": 1.0},
+            "koszty": {"s": 1.0, "k_dar": 1.0, "x": 1.0},
             "ewolucja": {"T": 1.5},
         },
         "metadane": {"commit": "abc123"},
@@ -57,6 +57,7 @@ def _tabele():
                 "D": 1,
                 "liczba_otrzymanych_darow": 0,
                 "wartosc_otrzymanych_darow": 0.0,
+                "wartosc_przekazanych_darow": 1.0,
                 "liczba_kradziezy_jako_ofiara": 0,
                 "wartosc_kradziezy_jako_ofiara": 0.0,
                 "zasoby_koniec": 2.0,
@@ -74,6 +75,7 @@ def _tabele():
                 "D": 0,
                 "liczba_otrzymanych_darow": 1,
                 "wartosc_otrzymanych_darow": 1.0,
+                "wartosc_przekazanych_darow": 0.0,
                 "liczba_kradziezy_jako_ofiara": 0,
                 "wartosc_kradziezy_jako_ofiara": 0.0,
                 "zasoby_koniec": -0.1,
@@ -96,6 +98,7 @@ def _tabele():
                 "klasa": "dzielenie",
                 "wynik": "sukces",
                 "kwota": 1.0,
+                "kwota_otrzymana": 1.0,
             }
         ]
     )
@@ -171,6 +174,46 @@ def test_sprawdz_przebieg_wykrywa_niezgodny_pomiar_otrzymanych_darow():
 
     kontrola = _kontrola(raport, "wartosc_darow_zgodna_z_liczba")
     assert kontrola["poprawna"] is False
+
+
+def test_sprawdz_przebieg_uwzglednia_mnoznik_daru():
+    """Dla k_dar = 2 odbiorca dostaje dwa razy więcej niż oddaje dawca."""
+    konfiguracja = _konfiguracja()
+    konfiguracja["konfiguracja"]["koszty"]["k_dar"] = 2.0
+    pokolenia, agenci, dylematy = _tabele()
+    agenci.loc[1, "wartosc_otrzymanych_darow"] = 2.0
+    dylematy.loc[0, "kwota_otrzymana"] = 2.0
+
+    raport = sprawdz_przebieg(konfiguracja, pokolenia, agenci, dylematy)
+
+    assert _kontrola(raport, "wartosc_darow_zgodna_z_liczba")["poprawna"]
+    assert _kontrola(raport, "bilans_darow_zgodny_z_mnoznikiem")["poprawna"]
+    assert _kontrola(raport, "kwota_udanego_dzielenia")["poprawna"]
+
+
+def test_sprawdz_przebieg_wykrywa_niezgodny_bilans_darow():
+    """Łączna wartość otrzymana musi wynikać z darów i mnożnika."""
+    pokolenia, agenci, dylematy = _tabele()
+    agenci.loc[0, "wartosc_przekazanych_darow"] = 0.5
+
+    raport = sprawdz_przebieg(_konfiguracja(), pokolenia, agenci, dylematy)
+
+    assert not _kontrola(raport, "bilans_darow_zgodny_z_mnoznikiem")[
+        "poprawna"
+    ]
+
+
+def test_sprawdz_przebieg_wykrywa_bledna_kwote_otrzymana_z_daru():
+    """Zdarzenie dzielenia zapisuje po stronie celu dokładnie k_dar razy s."""
+    konfiguracja = _konfiguracja()
+    konfiguracja["konfiguracja"]["koszty"]["k_dar"] = 2.0
+    pokolenia, agenci, dylematy = _tabele()
+    agenci.loc[1, "wartosc_otrzymanych_darow"] = 2.0
+    dylematy.loc[0, "kwota_otrzymana"] = 1.5
+
+    raport = sprawdz_przebieg(konfiguracja, pokolenia, agenci, dylematy)
+
+    assert not _kontrola(raport, "kwota_udanego_dzielenia")["poprawna"]
 
 
 def test_sprawdz_przebieg_wykrywa_brak_daru_z_dylematow():
@@ -339,10 +382,14 @@ def test_sprawdz_przebieg_dopuszcza_udana_kradziez_z_kwota_zero():
             "wartosc_kradziezy_jako_ofiara",
         ],
     ] = [0, 0.0, 1, 0.0]
-    dylematy.loc[0, ["akcja", "klasa", "wynik", "kwota"]] = [
+    agenci.loc[0, "wartosc_przekazanych_darow"] = 0.0
+    dylematy.loc[
+        0, ["akcja", "klasa", "wynik", "kwota", "kwota_otrzymana"]
+    ] = [
         6,
         "kradziez",
         "sukces",
+        0.0,
         0.0,
     ]
 

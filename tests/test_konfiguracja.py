@@ -28,7 +28,15 @@ def poprawna_konfiguracja() -> dict:
         "populacja": {"N": 6},
         "zasoby": {"c_min": 1.0, "c_max": 5.0, "alfa": 1.0},
         "obserwacje": {"skala": 5.0},
-        "koszty": {"m": 1.0, "ruch": 0.0, "s": 2.0, "c_k": 1.0, "p": 0.5, "x": 5.0},
+        "koszty": {
+            "m": 1.0,
+            "ruch": 0.0,
+            "s": 2.0,
+            "k_dar": 1.0,
+            "c_k": 1.0,
+            "p": 0.5,
+            "x": 5.0,
+        },
         "siec": {"tryb": "softmax", "tau": 1.0, "h": 8},
         "ewolucja": {"T": 50.0, "E0": 50.0, "r": "auto", "sigma": 0.2, "w_max": 4.0, "R": 2},
         "zapis": {"katalog": "wyniki/test"},
@@ -64,6 +72,7 @@ def test_uzupelnia_wartosci_domyslne():
     del cfg["populacja"]["N"]
     del cfg["obserwacje"]["skala"]
     del cfg["koszty"]["ruch"]
+    del cfg["koszty"]["k_dar"]
     cfg["siec"]["tryb"] = "argmax"
     del cfg["siec"]["tau"]
     del cfg["siec"]["h"]
@@ -74,6 +83,7 @@ def test_uzupelnia_wartosci_domyslne():
     assert wynik["populacja"]["N"] == 200
     assert wynik["obserwacje"]["skala"] == 5.0
     assert wynik["koszty"]["ruch"] == 0.0
+    assert wynik["koszty"]["k_dar"] == 1.0
     assert wynik["siec"]["tau"] == 1.0
     assert wynik["siec"]["h"] == 0
     assert wynik["ewolucja"]["r"] == "auto"
@@ -117,6 +127,7 @@ def test_odrzuca_nieznana_sekcje_i_parametr():
         ("przebieg.ziarno", 1.0),
         ("plansza.H", True),
         ("zasoby.c_min", 1),
+        ("koszty.k_dar", 2),
         ("siec.tryb", 1),
         ("siec.h", 2.0),
         ("ewolucja.r", 1),
@@ -146,8 +157,9 @@ def test_odrzuca_niepoprawny_typ(sciezka, wartosc):
         ("koszty.m", 0.0),
         ("koszty.ruch", -0.1),
         ("koszty.s", 0.0),
+        ("koszty.k_dar", 0.9),
         ("koszty.c_k", -0.1),
-        ("koszty.p", 0.0),
+        ("koszty.p", -0.1),
         ("koszty.p", 1.1),
         ("koszty.x", 0.0),
         ("siec.tau", 0.0),
@@ -193,12 +205,16 @@ def test_odrzuca_c_min_wieksze_od_c_max():
         waliduj_konfiguracje(cfg)
 
 
-def test_odrzuca_nieoplacalna_kradziez():
+@pytest.mark.parametrize("p", [0.0, 0.25, 0.5])
+def test_akceptuje_nieoplacalna_kradziez_z_ostrzezeniem(p):
+    """Akceptuje brak szansy na sukces oraz ujemny lub zerowy zysk."""
     cfg = poprawna_konfiguracja()
-    cfg["koszty"].update({"p": 0.5, "x": 2.0, "c_k": 1.0})
+    cfg["koszty"].update({"p": p, "x": 2.0, "c_k": 1.0})
 
-    with pytest.raises(BladKonfiguracji, match=r"koszty\.p.*koszty\.x.*koszty\.c_k"):
-        waliduj_konfiguracje(cfg)
+    with pytest.warns(UserWarning, match=r"p \* x - c_k <= 0"):
+        wynik = waliduj_konfiguracje(cfg)
+
+    assert wynik["koszty"]["p"] == p
 
 
 def test_softmax_wymaga_tau():

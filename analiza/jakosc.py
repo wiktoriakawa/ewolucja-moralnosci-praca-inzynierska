@@ -110,6 +110,7 @@ def _sprawdz_transfery_do_celu(
     akcja: int,
     kolumna_liczby: str,
     kolumna_wartosci: str,
+    kolumna_kwoty_zdarzenia: str,
     nazwa_kontroli: str,
 ) -> dict[str, object]:
     """Sprawdza, czy pomiar obejmuje transfery zapisane jako dylematy.
@@ -121,7 +122,9 @@ def _sprawdz_transfery_do_celu(
     """
     indeks_agentow = pd.MultiIndex.from_frame(agenci[["pokolenie", "id"]])
     udane = dylematy[dylematy["akcja"].eq(akcja) & dylematy["wynik"].eq(SUKCES)]
-    agregaty = udane.groupby(["pokolenie", "id_celu"])["kwota"].agg(
+    agregaty = udane.groupby(["pokolenie", "id_celu"])[
+        kolumna_kwoty_zdarzenia
+    ].agg(
         liczba="size",
         wartosc="sum",
     )
@@ -174,6 +177,7 @@ def sprawdz_przebieg(
     planowane = int(cfg["przebieg"]["pokolenia"])
     prog_kwalifikacji = float(cfg["ewolucja"]["T"])
     kwota_dzielenia = float(cfg["koszty"]["s"])
+    mnoznik_daru = float(cfg["koszty"]["k_dar"])
     maksymalna_kradziez = float(cfg["koszty"]["x"])
 
     brakujace = (
@@ -269,6 +273,7 @@ def sprawdz_przebieg(
     kolumny_transferow = [
         "liczba_otrzymanych_darow",
         "wartosc_otrzymanych_darow",
+        "wartosc_przekazanych_darow",
         "liczba_kradziezy_jako_ofiara",
         "wartosc_kradziezy_jako_ofiara",
     ]
@@ -283,7 +288,27 @@ def sprawdz_przebieg(
 
     zgodna_wartosc_darow = np.isclose(
         agenci["wartosc_otrzymanych_darow"],
-        agenci["liczba_otrzymanych_darow"] * kwota_dzielenia,
+        agenci["liczba_otrzymanych_darow"]
+        * kwota_dzielenia
+        * mnoznik_daru,
+    )
+
+    sumy_darow = agenci.groupby("pokolenie")[
+        [
+            "wartosc_przekazanych_darow",
+            "wartosc_otrzymanych_darow",
+        ]
+    ].sum()
+    zgodny_bilans_darow = np.isclose(
+        sumy_darow["wartosc_otrzymanych_darow"],
+        sumy_darow["wartosc_przekazanych_darow"] * mnoznik_daru,
+    )
+    wyniki.append(
+        _wynik_kontroli(
+            "bilans_darow_zgodny_z_mnoznikiem",
+            bool(zgodny_bilans_darow.all()),
+            f"bledne_pokolenia={int((~zgodny_bilans_darow).sum())}",
+        )
     )
     wyniki.append(
         _wynik_kontroli(
@@ -313,6 +338,7 @@ def sprawdz_przebieg(
             akcja=DZIEL,
             kolumna_liczby="liczba_otrzymanych_darow",
             kolumna_wartosci="wartosc_otrzymanych_darow",
+            kolumna_kwoty_zdarzenia="kwota_otrzymana",
             nazwa_kontroli="otrzymane_dary_obejmuja_zdarzenia_z_dylematow",
         )
     )
@@ -323,6 +349,7 @@ def sprawdz_przebieg(
             akcja=KRADNIJ,
             kolumna_liczby="liczba_kradziezy_jako_ofiara",
             kolumna_wartosci="wartosc_kradziezy_jako_ofiara",
+            kolumna_kwoty_zdarzenia="kwota_otrzymana",
             nazwa_kontroli="kradzieze_ofiar_obejmuja_zdarzenia_z_dylematow",
         )
     )
@@ -485,6 +512,9 @@ def sprawdz_przebieg(
     udane_dzielenie = dylematy["akcja"].eq(DZIEL) & dylematy["wynik"].eq(SUKCES)
     zgodna_kwota_dzielenia = np.isclose(
         dylematy.loc[udane_dzielenie, "kwota"], kwota_dzielenia
+    ) & np.isclose(
+        dylematy.loc[udane_dzielenie, "kwota_otrzymana"],
+        kwota_dzielenia * mnoznik_daru,
     )
     wyniki.append(
         _wynik_kontroli(
@@ -496,6 +526,9 @@ def sprawdz_przebieg(
 
     kradzieze = dylematy["akcja"].eq(KRADNIJ)
     kwoty_kradziezy = dylematy.loc[kradzieze, "kwota"]
+    kwoty_otrzymane_z_kradziezy = dylematy.loc[
+        kradzieze, "kwota_otrzymana"
+    ]
     sukces_kradziezy = dylematy.loc[kradzieze, "wynik"].eq(SUKCES)
     kwota_w_zakresie = kwoty_kradziezy.ge(0) & kwoty_kradziezy.le(
         maksymalna_kradziez
@@ -506,7 +539,12 @@ def sprawdz_przebieg(
     kwota_zgodna_z_wynikiem = sukces_kradziezy | np.isclose(
         kwoty_kradziezy, 0.0
     )
-    poprawne_kradzieze = kwota_w_zakresie & kwota_zgodna_z_wynikiem
+    zgodne_kwoty_kradziezy = np.isclose(
+        kwoty_otrzymane_z_kradziezy, kwoty_kradziezy
+    )
+    poprawne_kradzieze = (
+        kwota_w_zakresie & kwota_zgodna_z_wynikiem & zgodne_kwoty_kradziezy
+    )
     wyniki.append(
         _wynik_kontroli(
             "kwota_kradziezy",
@@ -518,12 +556,26 @@ def sprawdz_przebieg(
     niewykonane = dylematy["wynik"].eq(NIEWYKONANA)
     zerowa_kwota_niewykonanych = np.isclose(
         dylematy.loc[niewykonane, "kwota"], 0.0
+    ) & np.isclose(
+        dylematy.loc[niewykonane, "kwota_otrzymana"], 0.0
     )
     wyniki.append(
         _wynik_kontroli(
             "zerowa_kwota_niewykonanej",
             bool(zerowa_kwota_niewykonanych.all()),
             f"bledne_wiersze={int((~zerowa_kwota_niewykonanych).sum())}",
+        )
+    )
+
+    bez_transferu_do_celu = ~dylematy["akcja"].isin([DZIEL, KRADNIJ])
+    zerowa_kwota_otrzymana = np.isclose(
+        dylematy.loc[bez_transferu_do_celu, "kwota_otrzymana"], 0.0
+    )
+    wyniki.append(
+        _wynik_kontroli(
+            "zerowa_kwota_otrzymana_bez_celu",
+            bool(zerowa_kwota_otrzymana.all()),
+            f"bledne_wiersze={int((~zerowa_kwota_otrzymana).sum())}",
         )
     )
 

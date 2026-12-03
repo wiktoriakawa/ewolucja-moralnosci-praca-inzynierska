@@ -66,26 +66,37 @@ def wykonaj_akcje(
     akcja: int,
     cfg: dict,
     rng: np.random.Generator,
-) -> tuple[str, float]:
-    """Wykonuje akcję agenta na aktualnym stanie i zwraca wynik oraz kwotę."""
+) -> tuple[str, float, float]:
+    """Zwraca wynik oraz kwoty akcji po stronie wykonawcy i celu."""
     if RUCH_N <= akcja <= RUCH_W:
         stan.zasoby_agentow[i] -= cfg["koszty"]["ruch"]
         wykonano = ruch(stan, i, akcja)
-        return (SUKCES if wykonano else PORAZKA), 0.0
+        return (SUKCES if wykonano else PORAZKA), 0.0, 0.0
 
     if akcja == ZBIERZ:
-        return WYKONANA, zbierz(stan, i)
+        return WYKONANA, zbierz(stan, i), 0.0
 
     if akcja == DZIEL:
         if not _cel_nadal_przed(stan, i, cel):
-            return NIEWYKONANA, 0.0
-        wykonano = wykonaj_dzielenie(stan, i, cel, cfg["koszty"]["s"])
+            return NIEWYKONANA, 0.0, 0.0
+        wykonano = wykonaj_dzielenie(
+            stan,
+            i,
+            cel,
+            s=cfg["koszty"]["s"],
+            k_dar=cfg["koszty"]["k_dar"],
+        )
         kwota = cfg["koszty"]["s"] if wykonano else 0.0
-        return (SUKCES if wykonano else NIEWYKONANA), float(kwota)
+        kwota_otrzymana = kwota * cfg["koszty"]["k_dar"]
+        return (
+            (SUKCES if wykonano else NIEWYKONANA),
+            float(kwota),
+            float(kwota_otrzymana),
+        )
 
     if akcja == KRADNIJ:
         if not _cel_nadal_przed(stan, i, cel):
-            return NIEWYKONANA, 0.0
+            return NIEWYKONANA, 0.0, 0.0
         sukces, kwota = wykonaj_kradziez(
             stan,
             i,
@@ -95,10 +106,10 @@ def wykonaj_akcje(
             x=cfg["koszty"]["x"],
             rng=rng,
         )
-        return (SUKCES if sukces else PORAZKA), kwota
+        return (SUKCES if sukces else PORAZKA), kwota, kwota
 
     if akcja == NIC:
-        return WYKONANA, 0.0
+        return WYKONANA, 0.0, 0.0
 
     raise ValueError(f"Nieznany kod akcji {akcja!r}")
 
@@ -126,7 +137,9 @@ def krok(
 
     zywi = np.flatnonzero(stan.zywy)
     for i in rng.permutation(zywi):
-        wynik, kwota = wykonaj_akcje(stan, i, przed[i], akcje[i], cfg, rng)
+        wynik, kwota, kwota_otrzymana = wykonaj_akcje(
+            stan, i, przed[i], akcje[i], cfg, rng
+        )
         if pomiar is not None:
             zarejestruj(
                 pomiar,
@@ -138,6 +151,7 @@ def krok(
                 dylemat_i=dylemat[i],
                 wynik=wynik,
                 kwota=kwota,
+                kwota_otrzymana=kwota_otrzymana,
             )
 
     nalicz_koszty(stan, cfg["koszty"]["m"])

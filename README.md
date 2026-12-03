@@ -101,6 +101,30 @@ PYTHONPATH=src python -m moralnosc przebieg konfiguracje/pilotaz/P1_z101.toml
 Po zakończeniu powstają plik `konfiguracja.json` oraz pliki
 `pokolenia.csv`, `agenci.csv` i `dylematy.csv`.
 
+### Dzielenie i kradzież
+
+Opcjonalny parametr `koszty.k_dar` jest liczbą zmiennoprzecinkową większą
+lub równą `1.0`. Domyślnie wynosi `1.0`. Przy udanym dzieleniu dawca oddaje
+`koszty.s`, a odbiorca dostaje `k_dar * s`. Na przykład przy `s = 2.0`
+i `k_dar = 2.0` dawca traci 2 jednostki, a odbiorca zyskuje 4.
+W próbach z `k_dar >= 4.0` obserwowano duży wzrost zasobów agentów.
+Model nie nakłada na te zasoby górnego limitu.
+
+- W `dylematy.csv` przy udanym dzieleniu `kwota` oznacza wartość oddaną
+  przez dawcę, a `kwota_otrzymana` wartość otrzymaną przez odbiorcę.
+  Przy kradzieży obie kolumny zawierają rzeczywiście przeniesioną kwotę.
+  Przy akcjach bez transferu między agentami `kwota_otrzymana` wynosi `0.0`.
+- W `agenci.csv` `wartosc_przekazanych_darow` sumuje zasoby oddane przez
+  agenta, a `wartosc_otrzymanych_darow` sumuje zasoby, które otrzymał
+  po uwzględnieniu mnożnika. Sumy obejmują także udane dary poza dylematami.
+
+Parametr `koszty.p` określa prawdopodobieństwo powodzenia kradzieży.
+Dopuszczalny zakres to `0.0 <= p <= 1.0`. Przy `p = 0.0` każda prawidłowa
+próba kończy się porażką, ale sprawca nadal ponosi koszt `c_k`.
+Jeżeli oczekiwany zysk z kradzieży pełnej kwoty jest niedodatni
+(`p * x - c_k <= 0`), walidacja zgłasza ostrzeżenie i pozwala uruchomić
+przebieg.
+
 ## Uruchamianie serii
 
 Definicja serii łączy konfigurację bazową, wspólne wartości, warianty oraz
