@@ -114,8 +114,9 @@ def zapisz_pokolenie(
     awaryjny: bool,
     *,
     katalog: str | Path,
+    zapisuj_dylematy: bool = True,
 ) -> None:
-    """Dopisuje zakończone pokolenie do trzech plików wynikowych CSV."""
+    """Dopisuje zakończone pokolenie do CSV, opcjonalnie z dylematami."""
     katalog = Path(katalog)
     liczba_agentow = stan.zywy.size
     zywi_koniec = int(stan.zywy.sum())
@@ -176,25 +177,36 @@ def zapisz_pokolenie(
         for i in range(liczba_agentow)
     ]
     _dopisz_wiersze(katalog / "agenci.csv", KOLUMNY_AGENCI, wiersze_agentow)
-    _dopisz_wiersze(
-        katalog / "dylematy.csv",
-        KOLUMNY_DYLEMATY,
-        pomiar.zdarzenia,
-    )
+    if zapisuj_dylematy:
+        _dopisz_wiersze(
+            katalog / "dylematy.csv",
+            KOLUMNY_DYLEMATY,
+            pomiar.zdarzenia,
+        )
 
 
 def przygotuj_zapis(cfg: dict) -> ObslugaPokolenia:
     """Przygotowuje katalog wyników i zwraca callback zapisu pokoleń.
 
-    Rozpoczyna od nowa trzy pliki CSV wskazanego przebiegu. Inne pliki
-    znajdujące się w katalogu pozostawia bez zmian.
+    Rozpoczyna od nowa włączone pliki CSV. Przy wyłączonym zapisie dylematów
+    wykrywa stary plik dylematów przed nadpisaniem innych wyników.
     """
     katalog = Path(cfg["zapis"]["katalog"])
+    zapisuj_dylematy = cfg["zapis"].get("dylematy", True)
+    sciezka_dylematow = katalog / "dylematy.csv"
+    if not zapisuj_dylematy and (
+        sciezka_dylematow.exists() or sciezka_dylematow.is_symlink()
+    ):
+        raise FileExistsError(
+            f"{sciezka_dylematow} już istnieje. Wybierz inny katalog wyników "
+            "dla przebiegu z zapis.dylematy = false."
+        )
     katalog.mkdir(parents=True, exist_ok=True)
     zapisz_konfiguracje(cfg, katalog)
     _utworz_csv(katalog / "pokolenia.csv", KOLUMNY_POKOLENIA)
     _utworz_csv(katalog / "agenci.csv", KOLUMNY_AGENCI)
-    _utworz_csv(katalog / "dylematy.csv", KOLUMNY_DYLEMATY)
+    if zapisuj_dylematy:
+        _utworz_csv(sciezka_dylematow, KOLUMNY_DYLEMATY)
 
     # Ta funkcja jest konkretnym callbackiem `po_pokoleniu`. Jako domknięcie
     # pamięta `katalog`, więc pętla przekazuje jej tylko dane właśnie
@@ -211,6 +223,7 @@ def przygotuj_zapis(cfg: dict) -> ObslugaPokolenia:
             maska_rodzicow,
             awaryjny,
             katalog=katalog,
+            zapisuj_dylematy=zapisuj_dylematy,
         )
 
     # Zwracamy funkcję bez jej wywoływania. Uruchomi ją `uruchom_przebieg`

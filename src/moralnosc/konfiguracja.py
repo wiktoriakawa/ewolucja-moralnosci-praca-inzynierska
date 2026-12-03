@@ -19,7 +19,7 @@ DOZWOLONE_POLA = {
     "koszty": {"m", "ruch", "s", "k_dar", "c_k", "p", "x"},
     "siec": {"tryb", "tau", "h"},
     "ewolucja": {"T", "E0", "r", "sigma", "w_max", "R"},
-    "zapis": {"katalog"},
+    "zapis": {"katalog", "dylematy"},
 }
 
 # Wartości przewidziane w kontrakcie. ``skala`` zależy od c_max, a ``tau``
@@ -30,6 +30,7 @@ DOMYSLNE_WARTOSCI = {
     ("koszty", "k_dar"): 1.0,
     ("siec", "h"): 0,
     ("ewolucja", "r"): "auto",
+    ("zapis", "dylematy"): True,
 }
 
 
@@ -197,6 +198,8 @@ def waliduj_konfiguracje(cfg: dict) -> dict:
         _blad("ewolucja.R", "wartość musi być >= 1")
 
     _tekst(cfg, "zapis", "katalog")
+    if type(cfg["zapis"]["dylematy"]) is not bool:
+        _blad("zapis.dylematy", "wartość musi być logiczna (true albo false)")
     if p * x - c_k <= 0:
         warnings.warn(
             "koszty.p, koszty.x, koszty.c_k: kradzież pełnej kwoty ma "

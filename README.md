@@ -101,6 +101,13 @@ PYTHONPATH=src python -m moralnosc przebieg konfiguracje/pilotaz/P1_z101.toml
 Po zakończeniu powstają plik `konfiguracja.json` oraz pliki
 `pokolenia.csv`, `agenci.csv` i `dylematy.csv`.
 
+Opcja `zapis.dylematy` jest domyślnie ustawiona na `true`. Ustawienie
+`dylematy = false` w sekcji `[zapis]` wyłącza szczegółowy plik `dylematy.csv`.
+Liczniki dylematów i pozostałe dane w `pokolenia.csv` oraz `agenci.csv`
+pozostają takie same. Dla całej serii można ustawić
+`"zapis.dylematy" = false` w `[stale]`. Przy wyłączonym zapisie wybierz
+katalog wyników, w którym nie ma starego `dylematy.csv`.
+
 ### Dzielenie i kradzież
 
 Opcjonalny parametr `koszty.k_dar` jest liczbą zmiennoprzecinkową większą

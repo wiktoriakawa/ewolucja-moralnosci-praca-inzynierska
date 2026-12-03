@@ -71,6 +71,7 @@ def _zapisz_definicje(
     *,
     ziarna=(11, 12),
     warianty=("niska", "wysoka"),
+    bez_dylematow=False,
 ) -> None:
     """Zapisuje niewielką definicję serii w formacie K1.toml."""
     tabele_wariantow = "\n\n".join(
@@ -80,6 +81,7 @@ nazwa = "{nazwa}"
         for nazwa, wartosc in zip(warianty, range(2, 2 + len(warianty)))
     )
     lista_ziaren = ", ".join(str(ziarno) for ziarno in ziarna)
+    ustawienie_dylematow = '\n"zapis.dylematy" = false' if bez_dylematow else ""
     sciezka.write_text(
         f"""
 [seria]
@@ -89,7 +91,7 @@ katalog = "{katalog.as_posix()}"
 ziarna = [{lista_ziaren}]
 
 [stale]
-"przebieg.pokolenia" = 2
+"przebieg.pokolenia" = 2{ustawienie_dylematow}
 
 {tabele_wariantow}
 """.strip(),
@@ -278,7 +280,10 @@ def test_zbuduj_konfiguracje_naklada_stale_wariant_i_pola_automatyczne(tmp_path)
     assert bazowa["przebieg"]["pokolenia"] == 1
 
 
-def test_wykonaj_serie_zapisuje_wyniki_i_status_kazdego_przebiegu(tmp_path):
+@pytest.mark.parametrize("bez_dylematow", [False, True])
+def test_wykonaj_serie_zapisuje_wyniki_i_status_kazdego_przebiegu(
+    tmp_path, bez_dylematow
+):
     """Mała seria tworzy osobne wyniki i końcowy status dla każdego przebiegu."""
     bazowa = tmp_path / "bazowa.toml"
     definicja_toml = tmp_path / "seria.toml"
@@ -290,6 +295,7 @@ def test_wykonaj_serie_zapisuje_wyniki_i_status_kazdego_przebiegu(tmp_path):
         katalog,
         ziarna=(11, 12),
         warianty=("jeden",),
+        bez_dylematow=bez_dylematow,
     )
 
     statusy = seria.wykonaj_serie(seria.wczytaj_serie(definicja_toml))
@@ -300,17 +306,16 @@ def test_wykonaj_serie_zapisuje_wyniki_i_status_kazdego_przebiegu(tmp_path):
         "zakonczony",
         "zakonczony",
     ]
+    oczekiwane_pliki = {"konfiguracja.json", "pokolenia.csv", "agenci.csv"}
+    if not bez_dylematow:
+        oczekiwane_pliki.add("dylematy.csv")
     for ziarno in (11, 12):
         katalog_przebiegu = katalog / f"test_jeden_z{ziarno}"
-        assert {sciezka.name for sciezka in katalog_przebiegu.iterdir()} == {
-            "konfiguracja.json",
-            "pokolenia.csv",
-            "agenci.csv",
-            "dylematy.csv",
-        }
+        assert {p.name for p in katalog_przebiegu.iterdir()} == oczekiwane_pliki
         with (katalog_przebiegu / "konfiguracja.json").open(encoding="utf-8") as plik:
             cfg = json.load(plik)["konfiguracja"]
         assert cfg["przebieg"]["ziarno"] == ziarno
+        assert cfg["zapis"]["dylematy"] is (not bez_dylematow)
 
 
 def test_wykonaj_serie_nie_nadpisuje_istniejacych_wynikow(tmp_path):

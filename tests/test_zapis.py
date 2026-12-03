@@ -6,6 +6,7 @@ import json
 import platform
 
 import numpy as np
+import pytest
 
 from moralnosc import zapis
 from moralnosc.pomiar import PRZYCZYNA_KONIEC_POKOLENIA, pusty_pomiar
@@ -19,6 +20,20 @@ def _cfg(katalog):
         "ewolucja": {"T": 5.0},
         "zapis": {"katalog": str(katalog)},
     }
+
+
+def test_wylaczony_zapis_chroni_stary_plik_dylematow(tmp_path):
+    """Stary log nie może zostać pomylony z wynikiem nowego przebiegu."""
+    cfg = _cfg(tmp_path)
+    cfg["zapis"]["dylematy"] = False
+    stary_plik = tmp_path / "dylematy.csv"
+    stary_plik.write_text("stary wynik\n", encoding="utf-8")
+
+    with pytest.raises(FileExistsError, match=r"dylematy\.csv.*już istnieje"):
+        zapis.przygotuj_zapis(cfg)
+
+    assert stary_plik.read_text(encoding="utf-8") == "stary wynik\n"
+    assert not (tmp_path / "konfiguracja.json").exists()
 
 
 def _stan_i_pomiar():

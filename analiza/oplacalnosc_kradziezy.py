@@ -8,10 +8,15 @@ Argument to lokalny katalog z wynikami przebiegów P1–P2 (dane spoza repozytor
 """
 import argparse
 from pathlib import Path
+import sys
 
 import pandas as pd
 
-from analiza.eksploracja import _dopisz_opis_przebiegu, _wczytaj_konfiguracje
+from analiza.eksploracja import (
+    _dopisz_opis_przebiegu,
+    _wczytaj_konfiguracje,
+    wczytaj_plik_dylematow,
+)
 
 KOLUMNY = ["pokolenie", "krok", "id", "id_celu", "zasoby_celu", "klasa"]
 KLUCZ_AGENTA = ["przebieg", "pokolenie", "id"]
@@ -88,7 +93,7 @@ def wczytaj_dylematy(katalog: Path, przebiegi: list[str]) -> pd.DataFrame:
     """Potrzebne kolumny dylematy.csv z opisem przebiegu (przebieg, seria, alfa, ziarno)."""
     tabele = []
     for nazwa in przebiegi:
-        d = pd.read_csv(katalog / nazwa / "dylematy.csv", usecols=KOLUMNY)
+        d = wczytaj_plik_dylematow(katalog / nazwa, kolumny=KOLUMNY)
         _dopisz_opis_przebiegu(d, katalog / nazwa, _wczytaj_konfiguracje(katalog / nazwa))
         tabele.append(d)
     return pd.concat(tabele, ignore_index=True)
@@ -126,7 +131,11 @@ def main(argv: list[str] | None = None) -> int:
     if not przebiegi:
         raise ValueError(f"Brak przebiegów serii {arg.serie} w {arg.katalog}")
     p, x, c_k = koszty_kradziezy(arg.katalog, przebiegi)
-    dylematy = wczytaj_dylematy(arg.katalog, przebiegi)
+    try:
+        dylematy = wczytaj_dylematy(arg.katalog, przebiegi)
+    except FileNotFoundError as blad:
+        print(blad, file=sys.stderr)
+        return 2
 
     oplacalnosc = podsumuj_oplacalnosc(dylematy, p, x, c_k)
     opis = dylematy[["przebieg", "seria", "alfa"]].drop_duplicates()

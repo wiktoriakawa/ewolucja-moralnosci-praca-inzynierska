@@ -22,6 +22,7 @@ P1 też ma α = 1,0, więc przed groupby("alfa") zawsze wybieramy seria == "P2".
 import argparse
 import json
 from pathlib import Path
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -137,6 +138,20 @@ def wczytaj_pilotaz(
     )
 
 
+def wczytaj_plik_dylematow(
+    katalog: Path, *, kolumny: list[str] | None = None
+) -> pd.DataFrame:
+    """Wczytuje wymagany log dylematów jednego przebiegu."""
+    sciezka = katalog / "dylematy.csv"
+    try:
+        return pd.read_csv(sciezka, usecols=kolumny)
+    except FileNotFoundError as blad:
+        raise FileNotFoundError(
+            f"Brak pliku {sciezka}. Ta analiza wymaga szczegółów dylematów. "
+            "Użyj wyników przebiegu z zapis.dylematy = true."
+        ) from blad
+
+
 def wczytaj_dylematy(katalog_wynikow: Path, przebiegi: list[str]) -> pd.DataFrame:
     """dylematy.csv wskazanych przebiegów z kolumnami opisu (używane tylko dla P1)."""
     if not przebiegi:
@@ -144,7 +159,7 @@ def wczytaj_dylematy(katalog_wynikow: Path, przebiegi: list[str]) -> pd.DataFram
     tabele = []
     for nazwa in przebiegi:
         katalog = katalog_wynikow / nazwa
-        dylematy = pd.read_csv(katalog / "dylematy.csv")
+        dylematy = wczytaj_plik_dylematow(katalog)
         _dopisz_opis_przebiegu(dylematy, katalog, _wczytaj_konfiguracje(katalog))
         tabele.append(dylematy)
     return pd.concat(tabele, ignore_index=True)
@@ -771,6 +786,12 @@ def main(argv: list[str] | None = None) -> int:
     pokolenia_P2 = pokolenia[pokolenia["seria"] == "P2"]
     if agenci_P1.empty or agenci_P2.empty:
         raise FileNotFoundError("Eksploracja wymaga przebiegów obu serii: P1 i P2")
+    przebiegi_P1 = sorted(agenci_P1["przebieg"].unique())
+    try:
+        dylematy_P1 = wczytaj_dylematy(argumenty.katalog_wynikow, przebiegi_P1)
+    except FileNotFoundError as blad:
+        print(blad, file=sys.stderr)
+        return 2
     print(
         f"Wczytano {agenci['przebieg'].nunique()} przebiegów: {len(agenci)} wierszy "
         f"agentów, {len(pokolenia)} wierszy pokoleń. Parametry: a = {a}, D_min = {D_min}."
@@ -894,7 +915,6 @@ def main(argv: list[str] | None = None) -> int:
 
     # 4. 4.4.3 – pokolenie zerowe jako punkt odniesienia
     _naglowek("4.4.3 Pokolenie zerowe (P1)")
-    przebiegi_P1 = sorted(agenci_P1["przebieg"].unique())
     udzialy = udzialy_akcji(pokolenia_P1)
     udzialy_k0 = udzialy_akcji_krok0(argumenty.katalog_wynikow, przebiegi_P1)
     print("Udziały akcji: oczekiwane w kroku 0 i we wszystkich decyzjach pokolenia:")
@@ -914,7 +934,6 @@ def main(argv: list[str] | None = None) -> int:
         f"zakres między ziarnami: {zakres_P1[0]:.3f} … {zakres_P1[1]:.3f}"
     )
 
-    dylematy_P1 = wczytaj_dylematy(argumenty.katalog_wynikow, przebiegi_P1)
     najczestsza = najczestsza_akcja_w_dylematach(dylematy_P1, min_decyzji=D_min)
     print(
         f"\nUdział najczęstszej akcji agenta w jego dylematach (agenci z co najmniej "

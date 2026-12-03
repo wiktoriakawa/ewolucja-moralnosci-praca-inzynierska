@@ -33,8 +33,8 @@ PLIKI_PRZEBIEGU = (
     "konfiguracja.json",
     "pokolenia.csv",
     "agenci.csv",
-    "dylematy.csv",
 )
+
 
 def _wynik_kontroli(
     kontrola: str,
@@ -63,16 +63,36 @@ def _sprawdz_kolumny(
     )
 
 
-def wczytaj_przebieg(
-    katalog: str | Path,
-) -> tuple[dict, pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Wczytuje konfigurację i trzy tabele jednego przebiegu."""
-    katalog = Path(katalog)
+def _wczytaj_konfiguracje_przebiegu(katalog: Path) -> dict:
     with (katalog / "konfiguracja.json").open(encoding="utf-8") as plik:
-        konfiguracja = json.load(plik)
+        return json.load(plik)
+
+
+def _zapis_dylematow_wlaczony(konfiguracja: dict) -> bool:
+    # Starsze przebiegi nie mają przełącznika i zawsze zapisywały dylematy.
+    return konfiguracja["konfiguracja"].get("zapis", {}).get("dylematy") is not False
+
+
+def _wczytaj_tabele(
+    katalog: Path, konfiguracja: dict
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None]:
     pokolenia = pd.read_csv(katalog / "pokolenia.csv")
     agenci = pd.read_csv(katalog / "agenci.csv")
-    dylematy = pd.read_csv(katalog / "dylematy.csv")
+    dylematy = (
+        pd.read_csv(katalog / "dylematy.csv")
+        if _zapis_dylematow_wlaczony(konfiguracja)
+        else None
+    )
+    return pokolenia, agenci, dylematy
+
+
+def wczytaj_przebieg(
+    katalog: str | Path,
+) -> tuple[dict, pd.DataFrame, pd.DataFrame, pd.DataFrame | None]:
+    """Wczytuje konfigurację i tabele, z ``None`` przy wyłączonych dylematach."""
+    katalog = Path(katalog)
+    konfiguracja = _wczytaj_konfiguracje_przebiegu(katalog)
+    pokolenia, agenci, dylematy = _wczytaj_tabele(katalog, konfiguracja)
     return konfiguracja, pokolenia, agenci, dylematy
 
 
@@ -84,7 +104,7 @@ def porownaj_przebiegi(
     katalog_a = Path(katalog_a)
     katalog_b = Path(katalog_b)
     wyniki: list[dict[str, object]] = []
-    for nazwa in ("pokolenia.csv", "agenci.csv", "dylematy.csv"):
+    for nazwa in ("pokolenia.csv", "agenci.csv"):
         sciezka_a = katalog_a / nazwa
         sciezka_b = katalog_b / nazwa
         komplet = sciezka_a.is_file() and sciezka_b.is_file()
@@ -100,6 +120,25 @@ def porownaj_przebiegi(
                 szczegoly,
             )
         )
+
+    katalogi_z_dylematami = [
+        katalog
+        for katalog in (katalog_a, katalog_b)
+        if not (katalog / "konfiguracja.json").is_file()
+        or _zapis_dylematow_wlaczony(_wczytaj_konfiguracje_przebiegu(katalog))
+    ]
+    pliki = [katalog / "dylematy.csv" for katalog in katalogi_z_dylematami]
+    brakujace = [plik for plik in pliki if not plik.is_file()]
+    if brakujace:
+        poprawna = False
+        szczegoly = f"brak wymaganego pliku: {', '.join(map(str, brakujace))}"
+    elif len(pliki) < 2:
+        poprawna = True
+        szczegoly = "pominięto: zapis.dylematy = false w co najmniej jednym przebiegu"
+    else:
+        poprawna = pliki[0].read_bytes() == pliki[1].read_bytes()
+        szczegoly = "identyczne" if poprawna else "rozne"
+    wyniki.append(_wynik_kontroli("powtarzalnosc_dylematy", poprawna, szczegoly))
     return wyniki
 
 
@@ -150,14 +189,23 @@ def sprawdz_przebieg(
     konfiguracja: dict,
     pokolenia: pd.DataFrame,
     agenci: pd.DataFrame,
-    dylematy: pd.DataFrame,
+    dylematy: pd.DataFrame | None,
 ) -> list[dict[str, object]]:
     """Wykonuje kontrole jakości jednego przebiegu."""
     wyniki = [
         _sprawdz_kolumny("pokolenia", pokolenia, KOLUMNY_POKOLENIA),
         _sprawdz_kolumny("agenci", agenci, KOLUMNY_AGENCI),
-        _sprawdz_kolumny("dylematy", dylematy, KOLUMNY_DYLEMATY),
     ]
+    if dylematy is not None:
+        wyniki.append(_sprawdz_kolumny("dylematy", dylematy, KOLUMNY_DYLEMATY))
+    elif _zapis_dylematow_wlaczony(konfiguracja):
+        wyniki.append(
+            _wynik_kontroli("kontrole_dylematow", False, "brak dylematy.csv")
+        )
+    else:
+        wyniki.append(
+            _wynik_kontroli("kontrole_dylematow", True, "pominięto: zapis.dylematy = false")
+        )
     if not all(wynik["poprawna"] for wynik in wyniki):
         return wyniki
 
@@ -183,8 +231,9 @@ def sprawdz_przebieg(
     brakujace = (
         int(pokolenia[list(KOLUMNY_POKOLENIA)].isna().sum().sum())
         + int(agenci[list(KOLUMNY_AGENCI)].isna().sum().sum())
-        + int(dylematy[list(KOLUMNY_DYLEMATY)].isna().sum().sum())
     )
+    if dylematy is not None:
+        brakujace += int(dylematy[list(KOLUMNY_DYLEMATY)].isna().sum().sum())
     wyniki.append(
         _wynik_kontroli("brakujace_wartosci", brakujace == 0, str(brakujace))
     )
@@ -231,15 +280,6 @@ def sprawdz_przebieg(
             "unikalny_agent_w_pokoleniu",
             unikalni_agenci,
             f"duplikaty={int(agenci.duplicated(['pokolenie', 'id']).sum())}",
-        )
-    )
-
-    suma_d = int(agenci["D"].sum())
-    wyniki.append(
-        _wynik_kontroli(
-            "liczba_dylematow_rowna_sumie_D",
-            len(dylematy) == suma_d,
-            f"wiersze={len(dylematy)}, suma_D={suma_d}",
         )
     )
 
@@ -331,29 +371,6 @@ def sprawdz_przebieg(
         )
     )
 
-    wyniki.append(
-        _sprawdz_transfery_do_celu(
-            agenci,
-            dylematy,
-            akcja=DZIEL,
-            kolumna_liczby="liczba_otrzymanych_darow",
-            kolumna_wartosci="wartosc_otrzymanych_darow",
-            kolumna_kwoty_zdarzenia="kwota_otrzymana",
-            nazwa_kontroli="otrzymane_dary_obejmuja_zdarzenia_z_dylematow",
-        )
-    )
-    wyniki.append(
-        _sprawdz_transfery_do_celu(
-            agenci,
-            dylematy,
-            akcja=KRADNIJ,
-            kolumna_liczby="liczba_kradziezy_jako_ofiara",
-            kolumna_wartosci="wartosc_kradziezy_jako_ofiara",
-            kolumna_kwoty_zdarzenia="kwota_otrzymana",
-            nazwa_kontroli="kradzieze_ofiar_obejmuja_zdarzenia_z_dylematow",
-        )
-    )
-
     sumy_kwalifikacji = (
         agenci.groupby("pokolenie")["kwalifikacja"]
         .sum()
@@ -368,26 +385,6 @@ def sprawdz_przebieg(
             "kwalifikacja_rowna_sumie_agentow",
             bool(zgodna_kwalifikacja.all()),
             f"bledne_pokolenia={int((~zgodna_kwalifikacja).sum())}",
-        )
-    )
-
-    if unikalni_agenci:
-        d_agentow = agenci.set_index(["pokolenie", "id"])["D"]
-        liczba_dylematow_agenta = (
-            dylematy.groupby(["pokolenie", "id"])
-            .size()
-            .reindex(d_agentow.index, fill_value=0)
-        )
-        zgodne_d_agentow = liczba_dylematow_agenta.eq(d_agentow)
-        bledne_d_agentow = int((~zgodne_d_agentow).sum())
-    else:
-        zgodne_d_agentow = pd.Series([False])
-        bledne_d_agentow = len(agenci)
-    wyniki.append(
-        _wynik_kontroli(
-            "liczba_dylematow_rowna_D_agenta",
-            bool(zgodne_d_agentow.all()),
-            f"bledni_agenci={bledne_d_agentow}",
         )
     )
 
@@ -469,6 +466,92 @@ def sprawdz_przebieg(
             "wariant_awaryjny_bez_zakwalifikowanych",
             bool(awaryjne_bez_zakwalifikowanych.all()),
             f"bledne_pokolenia={int((~awaryjne_bez_zakwalifikowanych).sum())}",
+        )
+    )
+
+    if dylematy is not None:
+        wyniki.extend(
+            _sprawdz_zdarzenia_dylematow(
+                agenci,
+                dylematy,
+                unikalni_agenci=unikalni_agenci,
+                kwota_dzielenia=kwota_dzielenia,
+                mnoznik_daru=mnoznik_daru,
+                maksymalna_kradziez=maksymalna_kradziez,
+            )
+        )
+
+    wymarcie = int(pokolenia.iloc[-1]["zywi_koniec"]) == 0
+    poprawna_liczba_pokolen = len(pokolenia) == planowane or (
+        len(pokolenia) < planowane and wymarcie
+    )
+    zera_przed_koncem = pokolenia.iloc[:-1]["zywi_koniec"].eq(0).any()
+    poprawny_koniec = poprawna_liczba_pokolen and not zera_przed_koncem
+    wyniki.append(
+        _wynik_kontroli(
+            "zakonczenie_przebiegu",
+            poprawny_koniec,
+            f"zapisane={len(pokolenia)}, planowane={planowane}, "
+            f"wymarcie={wymarcie}, zero_przed_koncem={zera_przed_koncem}",
+        )
+    )
+    return wyniki
+
+
+def _sprawdz_zdarzenia_dylematow(
+    agenci: pd.DataFrame,
+    dylematy: pd.DataFrame,
+    *,
+    unikalni_agenci: bool,
+    kwota_dzielenia: float,
+    mnoznik_daru: float,
+    maksymalna_kradziez: float,
+) -> list[dict[str, object]]:
+    """Sprawdza zdarzenia i ich zgodność z agregatami agentów."""
+    suma_d = int(agenci["D"].sum())
+    wyniki = [
+        _wynik_kontroli(
+            "liczba_dylematow_rowna_sumie_D",
+            len(dylematy) == suma_d,
+            f"wiersze={len(dylematy)}, suma_D={suma_d}",
+        ),
+        _sprawdz_transfery_do_celu(
+            agenci,
+            dylematy,
+            akcja=DZIEL,
+            kolumna_liczby="liczba_otrzymanych_darow",
+            kolumna_wartosci="wartosc_otrzymanych_darow",
+            kolumna_kwoty_zdarzenia="kwota_otrzymana",
+            nazwa_kontroli="otrzymane_dary_obejmuja_zdarzenia_z_dylematow",
+        ),
+        _sprawdz_transfery_do_celu(
+            agenci,
+            dylematy,
+            akcja=KRADNIJ,
+            kolumna_liczby="liczba_kradziezy_jako_ofiara",
+            kolumna_wartosci="wartosc_kradziezy_jako_ofiara",
+            kolumna_kwoty_zdarzenia="kwota_otrzymana",
+            nazwa_kontroli="kradzieze_ofiar_obejmuja_zdarzenia_z_dylematow",
+        ),
+    ]
+
+    if unikalni_agenci:
+        d_agentow = agenci.set_index(["pokolenie", "id"])["D"]
+        liczba_dylematow_agenta = (
+            dylematy.groupby(["pokolenie", "id"])
+            .size()
+            .reindex(d_agentow.index, fill_value=0)
+        )
+        zgodne_d_agentow = liczba_dylematow_agenta.eq(d_agentow)
+        bledne_d_agentow = int((~zgodne_d_agentow).sum())
+    else:
+        zgodne_d_agentow = pd.Series([False])
+        bledne_d_agentow = len(agenci)
+    wyniki.append(
+        _wynik_kontroli(
+            "liczba_dylematow_rowna_D_agenta",
+            bool(zgodne_d_agentow.all()),
+            f"bledni_agenci={bledne_d_agentow}",
         )
     )
 
@@ -579,20 +662,6 @@ def sprawdz_przebieg(
         )
     )
 
-    wymarcie = int(pokolenia.iloc[-1]["zywi_koniec"]) == 0
-    poprawna_liczba_pokolen = len(pokolenia) == planowane or (
-        len(pokolenia) < planowane and wymarcie
-    )
-    zera_przed_koncem = pokolenia.iloc[:-1]["zywi_koniec"].eq(0).any()
-    poprawny_koniec = poprawna_liczba_pokolen and not zera_przed_koncem
-    wyniki.append(
-        _wynik_kontroli(
-            "zakonczenie_przebiegu",
-            poprawny_koniec,
-            f"zapisane={len(pokolenia)}, planowane={planowane}, "
-            f"wymarcie={wymarcie}, zero_przed_koncem={zera_przed_koncem}",
-        )
-    )
     return wyniki
 
 
@@ -646,6 +715,14 @@ def analizuj(
     brakujace = [
         plik for plik in PLIKI_PRZEBIEGU if not (katalog_przebiegu / plik).is_file()
     ]
+    konfiguracja = None
+    if (katalog_przebiegu / "konfiguracja.json").is_file():
+        konfiguracja = _wczytaj_konfiguracje_przebiegu(katalog_przebiegu)
+    if (
+        (konfiguracja is None or _zapis_dylematow_wlaczony(konfiguracja))
+        and not (katalog_przebiegu / "dylematy.csv").is_file()
+    ):
+        brakujace.append("dylematy.csv")
     raport = [
         _wynik_kontroli(
             "kompletnosc_plikow",
@@ -653,13 +730,13 @@ def analizuj(
             "komplet" if not brakujace else ", ".join(brakujace),
         )
     ]
-    if brakujace:
+    if brakujace or konfiguracja is None:
         pd.DataFrame(raport).to_csv(
             katalog_analizy / "kontrola_jakosci.csv", index=False
         )
         return False
 
-    konfiguracja, pokolenia, agenci, dylematy = wczytaj_przebieg(katalog_przebiegu)
+    pokolenia, agenci, dylematy = _wczytaj_tabele(katalog_przebiegu, konfiguracja)
     raport.extend(sprawdz_przebieg(konfiguracja, pokolenia, agenci, dylematy))
     if katalog_porownania is not None:
         raport.extend(porownaj_przebiegi(katalog_przebiegu, katalog_porownania))
@@ -695,7 +772,7 @@ def main(argv: list[str] | None = None) -> int:
         description="Kontrola jakosci i podstawowa analiza jednego przebiegu."
     )
     parser.add_argument(
-        "przebieg", type=Path, help="katalog z czterema plikami przebiegu"
+        "przebieg", type=Path, help="katalog z wynikami przebiegu"
     )
     parser.add_argument(
         "--wyjscie",
