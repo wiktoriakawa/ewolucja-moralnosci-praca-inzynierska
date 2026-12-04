@@ -39,6 +39,7 @@ KOLUMNY_AGENCI = (
     "D",
     "liczba_otrzymanych_darow",
     "wartosc_otrzymanych_darow",
+    "wartosc_przekazanych_darow",
     "liczba_kradziezy_jako_ofiara",
     "wartosc_kradziezy_jako_ofiara",
     "zasoby_koniec",
@@ -157,6 +158,9 @@ def zapisz_pokolenie(
             ),
             "wartosc_otrzymanych_darow": float(
                 pomiar.wartosc_otrzymanych_darow[i]
+            ),
+            "wartosc_przekazanych_darow": float(
+                pomiar.wartosc_przekazanych_darow[i]
             ),
             "liczba_kradziezy_jako_ofiara": int(
                 pomiar.liczba_kradziezy_jako_ofiara[i]

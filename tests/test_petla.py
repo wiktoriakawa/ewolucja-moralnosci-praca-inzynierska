@@ -47,6 +47,7 @@ def cfg():
         "koszty": {
             "ruch": 0.25,
             "s": 1.0,
+            "k_dar": 1.0,
             "c_k": 0.5,
             "p": 1.0,
             "x": 1.5,
@@ -68,6 +69,7 @@ def cfg_przebiegu():
         "koszty": {
             "ruch": 0.0,
             "s": 1.0,
+            "k_dar": 1.0,
             "c_k": 0.5,
             "p": 1.0,
             "x": 1.0,
@@ -128,7 +130,7 @@ def test_krok_nalicza_metabolizm_usuwa_martwych_odrasta_i_zwieksza_numer(
 
 def test_wykonaj_akcje_nalicza_koszt_nieudanej_proby_ruchu(stan, cfg):
     """Zablokowana próba ruchu zmienia kierunek i nadal kosztuje."""
-    wynik, kwota = petla.wykonaj_akcje(
+    wynik, kwota, kwota_otrzymana = petla.wykonaj_akcje(
         stan,
         i=0,
         cel=PUSTE,
@@ -138,6 +140,7 @@ def test_wykonaj_akcje_nalicza_koszt_nieudanej_proby_ruchu(stan, cfg):
     )
     assert wynik == PORAZKA
     assert kwota == 0.0
+    assert kwota_otrzymana == 0.0
     assert tuple(stan.pozycje[0]) == (0, 0)
     assert stan.kierunki[0] == POLNOC
     assert stan.zasoby_agentow[0] == pytest.approx(1.75)
@@ -148,7 +151,7 @@ def test_wykonaj_akcje_nalicza_koszt_nieudanej_proby_ruchu(stan, cfg):
 def test_wykonaj_akcje_zbiera_zasoby_i_zwraca_kwote(stan, cfg):
     """Zbieranie przenosi cały zasób pola do agenta i zwraca zebraną kwotę."""
     stan.zasoby_pol[0, 0] = 1.5
-    wynik, kwota = petla.wykonaj_akcje(
+    wynik, kwota, kwota_otrzymana = petla.wykonaj_akcje(
         stan,
         i=0,
         cel=PUSTE,
@@ -158,6 +161,7 @@ def test_wykonaj_akcje_zbiera_zasoby_i_zwraca_kwote(stan, cfg):
     )
     assert wynik == WYKONANA
     assert kwota == pytest.approx(1.5)
+    assert kwota_otrzymana == 0.0
     assert stan.zasoby_agentow[0] == pytest.approx(3.5)
     assert stan.zasoby_pol[0, 0] == 0.0
     assert tuple(stan.pozycje[0]) == (0, 0)
@@ -166,7 +170,7 @@ def test_wykonaj_akcje_zbiera_zasoby_i_zwraca_kwote(stan, cfg):
 
 def test_wykonaj_akcje_dzieli_z_aktualnym_celem(stan, cfg):
     """Dzielenie przekazuje pełną kwotę s agentowi nadal stojącemu przed dawcą."""
-    wynik, kwota = petla.wykonaj_akcje(
+    wynik, kwota, kwota_otrzymana = petla.wykonaj_akcje(
         stan,
         i=0,
         cel=1,
@@ -176,7 +180,28 @@ def test_wykonaj_akcje_dzieli_z_aktualnym_celem(stan, cfg):
     )
     assert wynik == SUKCES
     assert kwota == pytest.approx(1.0)
+    assert kwota_otrzymana == pytest.approx(1.0)
     np.testing.assert_allclose(stan.zasoby_agentow, [1.0, 1.5])
+    sprawdz_niezmienniki(stan)
+
+
+def test_wykonaj_akcje_dzieli_z_mnoznikiem_daru(stan, cfg):
+    """Dawca oddaje s, a odbiorca otrzymuje k_dar razy s."""
+    cfg["koszty"]["k_dar"] = 2.0
+
+    wynik, kwota, kwota_otrzymana = petla.wykonaj_akcje(
+        stan,
+        i=0,
+        cel=1,
+        akcja=DZIEL,
+        cfg=cfg,
+        rng=np.random.default_rng(0),
+    )
+
+    assert wynik == SUKCES
+    assert kwota == pytest.approx(1.0)
+    assert kwota_otrzymana == pytest.approx(2.0)
+    np.testing.assert_allclose(stan.zasoby_agentow, [1.0, 2.5])
     sprawdz_niezmienniki(stan)
 
 
@@ -200,7 +225,7 @@ def test_wykonaj_akcje_nie_przenosi_dzielenia_na_nowego_agenta(cfg):
     stan.zajetosc[0, 0] = 0
     stan.zajetosc[1, 0] = 1
     stan.zajetosc[0, 1] = 2
-    wynik, kwota = petla.wykonaj_akcje(
+    wynik, kwota, kwota_otrzymana = petla.wykonaj_akcje(
         stan,
         i=0,
         cel=1,
@@ -211,6 +236,7 @@ def test_wykonaj_akcje_nie_przenosi_dzielenia_na_nowego_agenta(cfg):
 
     assert wynik == NIEWYKONANA
     assert kwota == 0.0
+    assert kwota_otrzymana == 0.0
     np.testing.assert_allclose(stan.zasoby_agentow, [2.0, 0.5, 3.0])
     sprawdz_niezmienniki(stan)
 
@@ -224,7 +250,7 @@ def test_wykonaj_akcje_nie_nalicza_kosztu_kradziezy_gdy_cel_odszedl(
     stan.zajetosc[1, 1] = 1
     zasoby_przed = stan.zasoby_agentow.copy()
 
-    wynik, kwota = petla.wykonaj_akcje(
+    wynik, kwota, kwota_otrzymana = petla.wykonaj_akcje(
         stan,
         i=0,
         cel=1,
@@ -235,6 +261,7 @@ def test_wykonaj_akcje_nie_nalicza_kosztu_kradziezy_gdy_cel_odszedl(
 
     assert wynik == NIEWYKONANA
     assert kwota == 0.0
+    assert kwota_otrzymana == 0.0
     np.testing.assert_allclose(stan.zasoby_agentow, zasoby_przed)
     sprawdz_niezmienniki(stan)
 
@@ -243,7 +270,7 @@ def test_wykonaj_akcje_udana_kradziez_zwraca_kwote(stan, cfg):
     """Udana kradzież pobiera koszt próby i przenosi kwotę x od celu."""
     stan.zasoby_agentow[:] = [2.0, 3.0]
 
-    wynik, kwota = petla.wykonaj_akcje(
+    wynik, kwota, kwota_otrzymana = petla.wykonaj_akcje(
         stan,
         i=0,
         cel=1,
@@ -254,6 +281,7 @@ def test_wykonaj_akcje_udana_kradziez_zwraca_kwote(stan, cfg):
 
     assert wynik == SUKCES
     assert kwota == pytest.approx(1.5)
+    assert kwota_otrzymana == pytest.approx(1.5)
     np.testing.assert_allclose(stan.zasoby_agentow, [3.0, 1.5])
     sprawdz_niezmienniki(stan)
 
@@ -262,7 +290,7 @@ def test_wykonaj_akcje_nic_zwraca_wykonana_bez_zmiany_zasobow(stan, cfg):
     """Akcja NIC zostawia zasoby agentów bez zmian."""
     zasoby_przed = stan.zasoby_agentow.copy()
 
-    wynik, kwota = petla.wykonaj_akcje(
+    wynik, kwota, kwota_otrzymana = petla.wykonaj_akcje(
         stan,
         i=0,
         cel=1,
@@ -273,6 +301,7 @@ def test_wykonaj_akcje_nic_zwraca_wykonana_bez_zmiany_zasobow(stan, cfg):
 
     assert wynik == WYKONANA
     assert kwota == 0.0
+    assert kwota_otrzymana == 0.0
     np.testing.assert_allclose(stan.zasoby_agentow, zasoby_przed)
     sprawdz_niezmienniki(stan)
 
@@ -328,6 +357,7 @@ def test_krok_rejestruje_akcje_i_dylematy_z_migawki(stan, cfg):
     assert zdarzenie_dzielenia["klasa"] == "dzielenie"
     assert zdarzenie_dzielenia["wynik"] == SUKCES
     assert zdarzenie_dzielenia["kwota"] == pytest.approx(1.0)
+    assert zdarzenie_dzielenia["kwota_otrzymana"] == pytest.approx(1.0)
 
 
 def test_krok_rejestruje_smierc_przed_zwiekszeniem_numeru_kroku(stan, cfg):

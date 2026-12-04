@@ -5,13 +5,19 @@ import numpy as np
 from moralnosc.stan import Stan
 
 
-def wykonaj_dzielenie(stan: Stan, i: int, j: int, s: float) -> bool:
-    """Przekazuje kwote s od agenta i do j, jesli dawca ma dosc zasobow."""
+def wykonaj_dzielenie(
+    stan: Stan,
+    i: int,
+    j: int,
+    s: float,
+    k_dar: float,
+) -> bool:
+    """Odejmuje dawcy ``s`` i przekazuje odbiorcy ``k_dar * s``."""
     if stan.zasoby_agentow[i] < s:
         return False
 
     stan.zasoby_agentow[i] -= s
-    stan.zasoby_agentow[j] += s
+    stan.zasoby_agentow[j] += k_dar * s
     return True
 
 

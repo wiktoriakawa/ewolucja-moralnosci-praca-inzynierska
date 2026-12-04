@@ -20,7 +20,9 @@ def test_dzielenie_przenosi_pelna_kwote():
     """Agent może przekazać s także wtedy, gdy ma dokładnie s zasobów."""
     stan = utworz_stan([3.0, 1.0])
 
-    wykonano = interakcje.wykonaj_dzielenie(stan, i=0, j=1, s=3.0)
+    wykonano = interakcje.wykonaj_dzielenie(
+        stan, i=0, j=1, s=3.0, k_dar=1.0
+    )
 
     assert wykonano
     np.testing.assert_allclose(stan.zasoby_agentow, [0.0, 4.0])
@@ -30,10 +32,24 @@ def test_dzielenie_nie_przenosi_czesciowej_kwoty():
     """Brak pełnej kwoty s oznacza niewykonanie dzielenia bez częściowego daru."""
     stan = utworz_stan([2.0, 1.0])
 
-    wykonano = interakcje.wykonaj_dzielenie(stan, i=0, j=1, s=3.0)
+    wykonano = interakcje.wykonaj_dzielenie(
+        stan, i=0, j=1, s=3.0, k_dar=1.0
+    )
 
     assert not wykonano
     np.testing.assert_allclose(stan.zasoby_agentow, [2.0, 1.0])
+
+
+def test_dzielenie_z_mnoznikiem_zwieksza_kwote_otrzymana():
+    """Dawca traci s, a odbiorca otrzymuje k_dar razy s."""
+    stan = utworz_stan([3.0, 1.0])
+
+    wykonano = interakcje.wykonaj_dzielenie(
+        stan, i=0, j=1, s=3.0, k_dar=2.0
+    )
+
+    assert wykonano
+    np.testing.assert_allclose(stan.zasoby_agentow, [0.0, 7.0])
 
 
 def test_udana_kradziez_nalicza_koszt_i_przenosi_kwote():

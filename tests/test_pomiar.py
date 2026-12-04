@@ -57,6 +57,7 @@ def test_pusty_pomiar_ma_wlasciwe_ksztalty(pomiar):
         pomiar.D,
         pomiar.liczba_otrzymanych_darow,
         pomiar.wartosc_otrzymanych_darow,
+        pomiar.wartosc_przekazanych_darow,
         pomiar.liczba_kradziezy_jako_ofiara,
         pomiar.wartosc_kradziezy_jako_ofiara,
         pomiar.krok_smierci,
@@ -83,6 +84,7 @@ def test_pusty_pomiar_ma_calkowite_typy_tablic(pomiar):
         assert tablica.dtype == np.int64
 
     assert pomiar.wartosc_otrzymanych_darow.dtype == np.float64
+    assert pomiar.wartosc_przekazanych_darow.dtype == np.float64
     assert pomiar.wartosc_kradziezy_jako_ofiara.dtype == np.float64
 
 
@@ -95,6 +97,7 @@ def test_pusty_pomiar_ma_wlasciwe_wartosci_poczatkowe(pomiar):
     assert np.all(pomiar.D == 0)
     assert np.all(pomiar.liczba_otrzymanych_darow == 0)
     assert np.all(pomiar.wartosc_otrzymanych_darow == 0.0)
+    assert np.all(pomiar.wartosc_przekazanych_darow == 0.0)
     assert np.all(pomiar.liczba_kradziezy_jako_ofiara == 0)
     assert np.all(pomiar.wartosc_kradziezy_jako_ofiara == 0.0)
     assert np.all(pomiar.krok_smierci == -1)
@@ -200,12 +203,14 @@ def test_zarejestruj_dzielenie_i_pelne_zdarzenie(pomiar, stan):
         dylemat_i=True,
         wynik=SUKCES,
         kwota=1.0,
+        kwota_otrzymana=2.0,
     )
 
     assert pomiar.S.tolist() == [1, 0, 0]
     assert pomiar.D.tolist() == [1, 0, 0]
     assert pomiar.liczba_otrzymanych_darow.tolist() == [0, 1, 0]
-    assert pomiar.wartosc_otrzymanych_darow.tolist() == [0.0, 1.0, 0.0]
+    assert pomiar.wartosc_otrzymanych_darow.tolist() == [0.0, 2.0, 0.0]
+    assert pomiar.wartosc_przekazanych_darow.tolist() == [1.0, 0.0, 0.0]
     assert pomiar.akcje_licznik[DZIEL] == 1
     assert tuple(pomiar.zdarzenia[0]) == KOLUMNY_DYLEMATY
     assert pomiar.zdarzenia[0] == {
@@ -219,6 +224,7 @@ def test_zarejestruj_dzielenie_i_pelne_zdarzenie(pomiar, stan):
         "klasa": "dzielenie",
         "wynik": SUKCES,
         "kwota": 1.0,
+        "kwota_otrzymana": 2.0,
     }
 
 
@@ -245,6 +251,7 @@ def test_zarejestruj_klasyfikuje_kradziez_i_akcje_obojetna(
         dylemat_i=True,
         wynik=wynik,
         kwota=0.0,
+        kwota_otrzymana=0.0,
     )
 
     assert getattr(pomiar, nazwa_licznika)[0] == 1
@@ -264,6 +271,7 @@ def test_zarejestruj_udana_kradziez_po_stronie_ofiary(pomiar, stan):
         dylemat_i=True,
         wynik=SUKCES,
         kwota=1.5,
+        kwota_otrzymana=1.5,
     )
 
     assert pomiar.liczba_kradziezy_jako_ofiara.tolist() == [0, 1, 0]
@@ -283,6 +291,7 @@ def test_zarejestruj_nieudane_interakcje_nie_zmieniaja_transferow(pomiar, stan):
         dylemat_i=True,
         wynik=PORAZKA,
         kwota=0.0,
+        kwota_otrzymana=0.0,
     )
     zarejestruj(
         pomiar,
@@ -294,10 +303,12 @@ def test_zarejestruj_nieudane_interakcje_nie_zmieniaja_transferow(pomiar, stan):
         dylemat_i=True,
         wynik=NIEWYKONANA,
         kwota=0.0,
+        kwota_otrzymana=0.0,
     )
 
     assert np.all(pomiar.liczba_otrzymanych_darow == 0)
     assert np.all(pomiar.wartosc_otrzymanych_darow == 0.0)
+    assert np.all(pomiar.wartosc_przekazanych_darow == 0.0)
     assert np.all(pomiar.liczba_kradziezy_jako_ofiara == 0)
     assert np.all(pomiar.wartosc_kradziezy_jako_ofiara == 0.0)
 
@@ -314,6 +325,7 @@ def test_zarejestruj_udana_kradziez_poza_dylematem(pomiar, stan):
         dylemat_i=False,
         wynik=SUKCES,
         kwota=1.5,
+        kwota_otrzymana=1.5,
     )
 
     assert pomiar.akcje_licznik[KRADNIJ] == 1
@@ -335,6 +347,7 @@ def test_zarejestruj_poza_dylematem_zlicza_tylko_akcje(pomiar, stan):
         dylemat_i=False,
         wynik=SUKCES,
         kwota=0.0,
+        kwota_otrzymana=0.0,
     )
 
     assert pomiar.akcje_licznik[NIC] == 1
@@ -356,6 +369,7 @@ def test_zarejestruj_zachowuje_niezmiennik_licznikow(pomiar, stan):
             dylemat_i=True,
             wynik=SUKCES,
             kwota=0.0,
+            kwota_otrzymana=0.0,
         )
 
     np.testing.assert_array_equal(pomiar.S + pomiar.K + pomiar.N_o, pomiar.D)

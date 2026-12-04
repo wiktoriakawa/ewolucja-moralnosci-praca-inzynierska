@@ -28,6 +28,7 @@ KOLUMNY_DYLEMATY = (
     "klasa",
     "wynik",
     "kwota",
+    "kwota_otrzymana",
 )
 
 
@@ -61,6 +62,7 @@ class Pomiar:
     # z kwotą 0 zwiększa liczbę kradzieży, ale nie zwiększa ich wartości.
     liczba_otrzymanych_darow: NDArray[np.int64]
     wartosc_otrzymanych_darow: NDArray[np.float64]
+    wartosc_przekazanych_darow: NDArray[np.float64]
     liczba_kradziezy_jako_ofiara: NDArray[np.int64]
     wartosc_kradziezy_jako_ofiara: NDArray[np.float64]
 
@@ -99,6 +101,7 @@ def pusty_pomiar(*, N: int, roznorodnosc: float = 0.0) -> Pomiar:
         D=np.zeros(N, dtype=np.int64),
         liczba_otrzymanych_darow=np.zeros(N, dtype=np.int64),
         wartosc_otrzymanych_darow=np.zeros(N, dtype=np.float64),
+        wartosc_przekazanych_darow=np.zeros(N, dtype=np.float64),
         liczba_kradziezy_jako_ofiara=np.zeros(N, dtype=np.int64),
         wartosc_kradziezy_jako_ofiara=np.zeros(N, dtype=np.float64),
         krok_smierci=np.full(N, -1, dtype=np.int64),
@@ -138,12 +141,14 @@ def zarejestruj(
     dylemat_i: bool | np.bool_,
     wynik: str,
     kwota: float,
+    kwota_otrzymana: float,
 ) -> None:
     """Rejestruje intencję agenta oraz szczegóły decyzji w dylemacie.
 
     Każda wybrana akcja zwiększa licznik zbiorczy. Udane dzielenie zapisuje
-    zasoby otrzymane przez cel, a udana kradzież zasoby utracone przez ofiarę.
-    Liczniki transferów obejmują również interakcje wykonane poza dylematami.
+    osobno wartość przekazaną przez dawcę i wartość otrzymaną przez cel,
+    a udana kradzież zasoby utracone przez ofiarę. Liczniki transferów
+    obejmują również interakcje wykonane poza dylematami.
     Jeżeli decyzja została podjęta w dylemacie, funkcja zwiększa ``D`` i
     dokładnie jeden z liczników ``S``, ``K`` lub ``N_o`` oraz zapisuje
     zdarzenie przeznaczone do ``dylematy.csv``. Zasoby w zdarzeniu pochodzą
@@ -152,8 +157,9 @@ def zarejestruj(
     pomiar.akcje_licznik[akcja] += 1
     if wynik == SUKCES and j != PUSTE:
         if akcja == DZIEL:
+            pomiar.wartosc_przekazanych_darow[i] += kwota
             pomiar.liczba_otrzymanych_darow[j] += 1
-            pomiar.wartosc_otrzymanych_darow[j] += kwota
+            pomiar.wartosc_otrzymanych_darow[j] += kwota_otrzymana
         elif akcja == KRADNIJ:
             pomiar.liczba_kradziezy_jako_ofiara[j] += 1
             pomiar.wartosc_kradziezy_jako_ofiara[j] += kwota
@@ -183,6 +189,7 @@ def zarejestruj(
         klasa,
         wynik,
         float(kwota),
+        float(kwota_otrzymana),
     )
     zdarzenie = dict(zip(KOLUMNY_DYLEMATY, wartosci, strict=True))
     pomiar.zdarzenia.append(zdarzenie)

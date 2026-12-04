@@ -2,6 +2,7 @@
 
 import math
 import tomllib
+import warnings
 from os import PathLike
 
 
@@ -15,7 +16,7 @@ DOZWOLONE_POLA = {
     "populacja": {"N"},
     "zasoby": {"c_min", "c_max", "alfa"},
     "obserwacje": {"skala"},
-    "koszty": {"m", "ruch", "s", "c_k", "p", "x"},
+    "koszty": {"m", "ruch", "s", "k_dar", "c_k", "p", "x"},
     "siec": {"tryb", "tau", "h"},
     "ewolucja": {"T", "E0", "r", "sigma", "w_max", "R"},
     "zapis": {"katalog"},
@@ -26,6 +27,7 @@ DOZWOLONE_POLA = {
 DOMYSLNE_WARTOSCI = {
     ("populacja", "N"): 200,
     ("koszty", "ruch"): 0.0,
+    ("koszty", "k_dar"): 1.0,
     ("siec", "h"): 0,
     ("ewolucja", "r"): "auto",
 }
@@ -93,6 +95,8 @@ def waliduj_konfiguracje(cfg: dict) -> dict:
 
     Zwraca ten sam słownik po uzupełnieniu wartości domyślnych. Pierwszy
     napotkany błąd zgłasza jako ``BladKonfiguracji`` z nazwą parametru.
+    Dla niedodatniego oczekiwanego zysku z kradzieży pełnej kwoty emituje
+    ostrzeżenie i zwraca konfigurację.
     """
     if type(cfg) is not dict:
         _blad("konfiguracja", "główny obiekt musi być tabelą TOML")
@@ -137,6 +141,7 @@ def waliduj_konfiguracje(cfg: dict) -> dict:
     m = _float(cfg, "koszty", "m")
     ruch = _float(cfg, "koszty", "ruch")
     s = _float(cfg, "koszty", "s")
+    k_dar = _float(cfg, "koszty", "k_dar")
     c_k = _float(cfg, "koszty", "c_k")
     p = _float(cfg, "koszty", "p")
     x = _float(cfg, "koszty", "x")
@@ -146,14 +151,14 @@ def waliduj_konfiguracje(cfg: dict) -> dict:
         _blad("koszty.ruch", "wartość musi być >= 0")
     if s <= 0:
         _blad("koszty.s", "wartość musi być > 0")
+    if k_dar < 1:
+        _blad("koszty.k_dar", "wartość musi być >= 1")
     if c_k < 0:
         _blad("koszty.c_k", "wartość musi być >= 0")
-    if not 0 < p <= 1:
-        _blad("koszty.p", "musi spełniać warunek 0 < p <= 1")
+    if not 0 <= p <= 1:
+        _blad("koszty.p", "musi spełniać warunek 0 <= p <= 1")
     if x <= 0:
         _blad("koszty.x", "wartość musi być > 0")
-    if p * x - c_k <= 0:
-        _blad("koszty.p, koszty.x, koszty.c_k", "muszą spełniać p * x - c_k > 0")
 
     tryb = _tekst(cfg, "siec", "tryb")
     if tryb not in {"argmax", "softmax"}:
@@ -192,6 +197,12 @@ def waliduj_konfiguracje(cfg: dict) -> dict:
         _blad("ewolucja.R", "wartość musi być >= 1")
 
     _tekst(cfg, "zapis", "katalog")
+    if p * x - c_k <= 0:
+        warnings.warn(
+            "koszty.p, koszty.x, koszty.c_k: kradzież pełnej kwoty ma "
+            "niedodatni oczekiwany zysk (p * x - c_k <= 0)",
+            stacklevel=2,
+        )
     return cfg
 
 
