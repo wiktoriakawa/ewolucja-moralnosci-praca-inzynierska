@@ -27,7 +27,7 @@ def poprawna_konfiguracja() -> dict:
         "plansza": {"H": 4, "W": 5},
         "populacja": {"N": 6},
         "zasoby": {"c_min": 1.0, "c_max": 5.0, "alfa": 1.0},
-        "obserwacje": {"skala": 5.0},
+        "obserwacje": {"skala": 5.0, "skala_pol": 5.0, "skala_agentow": 5.0},
         "koszty": {
             "m": 1.0,
             "ruch": 0.0,
@@ -78,7 +78,7 @@ def test_uzupelnia_wartosci_domyslne():
     cfg = poprawna_konfiguracja()
     cfg["plansza"] = {"H": 20, "W": 20}
     del cfg["populacja"]["N"]
-    del cfg["obserwacje"]["skala"]
+    cfg["obserwacje"] = {}   # bez skala, skala_pol i skala_agentow
     del cfg["koszty"]["ruch"]
     del cfg["koszty"]["k_dar"]
     cfg["siec"]["tryb"] = "argmax"
@@ -91,6 +91,8 @@ def test_uzupelnia_wartosci_domyslne():
 
     assert wynik["populacja"]["N"] == 200
     assert wynik["obserwacje"]["skala"] == 5.0
+    assert wynik["obserwacje"]["skala_pol"] == 5.0
+    assert wynik["obserwacje"]["skala_agentow"] == 5.0
     assert wynik["koszty"]["ruch"] == 0.0
     assert wynik["koszty"]["k_dar"] == 1.0
     assert wynik["siec"]["tau"] == 1.0
@@ -137,6 +139,7 @@ def test_odrzuca_nieznana_sekcje_i_parametr():
         ("przebieg.ziarno", 1.0),
         ("plansza.H", True),
         ("zasoby.c_min", 1),
+        ("obserwacje.skala_pol", 5),
         ("koszty.k_dar", 2),
         ("siec.tryb", 1),
         ("siec.h", 2.0),
@@ -165,6 +168,8 @@ def test_odrzuca_niepoprawny_typ(sciezka, wartosc):
         ("zasoby.c_min", -0.1),
         ("zasoby.alfa", -0.1),
         ("obserwacje.skala", 0.0),
+        ("obserwacje.skala_pol", 0.0),
+        ("obserwacje.skala_agentow", -1.0),
         ("koszty.m", 0.0),
         ("koszty.ruch", -0.1),
         ("koszty.s", 0.0),
@@ -242,6 +247,16 @@ def test_odrzuca_nieznany_tryb_sieci():
 
     with pytest.raises(BladKonfiguracji, match=r"siec\.tryb.*argmax.*softmax"):
         waliduj_konfiguracje(cfg)
+
+
+def test_skale_domyslnie_rowne_skali():
+    cfg = poprawna_konfiguracja()
+    cfg["obserwacje"] = {"skala": 50.0, "skala_pol": 5.0}
+
+    wynik = waliduj_konfiguracje(cfg)["obserwacje"]
+
+    # podana skala_pol zostaje; skala_agentow = skala (nie c_max ani skala_pol)
+    assert (wynik["skala_pol"], wynik["skala_agentow"]) == (5.0, 50.0)
 
 
 def test_domyslna_selekcja_prog():

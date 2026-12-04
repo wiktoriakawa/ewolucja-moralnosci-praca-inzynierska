@@ -57,10 +57,21 @@ def pole_przed(stan: Stan) -> tuple[NDArray[np.int64], NDArray[np.bool_]]:
     return cele, w_planszy
 
 
-def obserwacje(stan: Stan, skala: float) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
+def skale_wejsc(ob: dict) -> tuple[float, float]:
+    """(skala_pol, skala_agentow) z sekcji [obserwacje]; brakująca skala = ob["skala"].
+
+    Brak kluczy (konfiguracje z Lab02/KM3, testy bez walidacji) = wspólna skala jak dawniej.
+    """
+    return ob.get("skala_pol", ob["skala"]), ob.get("skala_agentow", ob["skala"])
+
+
+def obserwacje(
+    stan: Stan, skala_pol: float, skala_agentow: float
+) -> tuple[NDArray[np.float64], NDArray[np.int64]]:
     """Wejścia sieci całej populacji: (obs N×5, przed N).
 
-    Kolumny obs jak stałe OBS_* w stan.py; zasoby dzielone przez skala,
+    Kolumny obs jak stałe OBS_* w stan.py: zasoby pól (pod agentem, przed nim)
+    dzielone przez skala_pol, zasoby agentów (własne, sąsiada) przez skala_agentow,
     obecność sąsiada (kol. 3) to 0/1. przed – indeks agenta przed agentem albo PUSTE.
     """
     cele, w_planszy = pole_przed(stan)
@@ -70,9 +81,16 @@ def obserwacje(stan: Stan, skala: float) -> tuple[NDArray[np.float64], NDArray[n
     przed = np.where(w_planszy, stan.zajetosc[bezpieczne[:, 0], bezpieczne[:, 1]], PUSTE)
     obecny = (przed >= 0).astype(np.float64)
     zasoby_przed_agent = np.where(obecny, stan.zasoby_agentow[np.maximum(przed, 0)], 0.0)
-    zasoby_wlasne = stan.zasoby_agentow / skala
-    zasoby_pod = stan.zasoby_pol[stan.pozycje[:, 0], stan.pozycje[:, 1]] / skala
+    # osobne skale (#66): przy wspólnej skali 50 pole dawało wejście najwyżej 0,1
+    zasoby_wlasne = stan.zasoby_agentow / skala_agentow
+    zasoby_pod = stan.zasoby_pol[stan.pozycje[:, 0], stan.pozycje[:, 1]] / skala_pol
     obs = np.column_stack(
-        (zasoby_wlasne, zasoby_pod, zasoby_przed / skala, obecny, zasoby_przed_agent / skala)
+        (
+            zasoby_wlasne,
+            zasoby_pod,
+            zasoby_przed / skala_pol,
+            obecny,
+            zasoby_przed_agent / skala_agentow,
+        )
     )
     return obs, przed

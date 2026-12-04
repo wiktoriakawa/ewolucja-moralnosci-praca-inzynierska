@@ -21,7 +21,7 @@ from moralnosc.pomiar import (
     zarejestruj,
     zarejestruj_smierc,
 )
-from moralnosc.populacja import obserwacje, ruch, usun_martwych
+from moralnosc.populacja import obserwacje, ruch, skale_wejsc, usun_martwych
 from moralnosc.siec import wybierz_akcje, wyjscia
 from moralnosc.srodowisko import odrost, zbierz
 from moralnosc.stan import (
@@ -127,7 +127,8 @@ def krok(
     migawki z początku kroku oraz zgony spowodowane wyczerpaniem zasobów.
     Brak pomiaru pozwala uruchamiać samą mechanikę, np. w próbie przeżycia.
     """
-    obs, przed = obserwacje(stan, cfg["obserwacje"]["skala"])
+    # osobne skale pól i agentów (#66); bez nowych kluczy – wspólna skala jak w KM3
+    obs, przed = obserwacje(stan, *skale_wejsc(cfg["obserwacje"]))
     if pomiar is not None:
         zasoby_start = stan.zasoby_agentow.copy()
         dylemat = status_dylematu(stan, przed, zasoby_start, cfg["koszty"]["s"])
