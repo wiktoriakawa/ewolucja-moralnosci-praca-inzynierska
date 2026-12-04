@@ -132,6 +132,22 @@ Jeżeli oczekiwany zysk z kradzieży pełnej kwoty jest niedodatni
 (`p * x - c_k <= 0`), walidacja zgłasza ostrzeżenie i pozwala uruchomić
 przebieg.
 
+### Selekcja rodziców
+
+Klucz `ewolucja.selekcja` wybiera regułę kwalifikacji do rozrodu:
+
+- `"prog"` (domyślnie, reguła z KM3) – rodzicami są żywi agenci z zasobami
+  co najmniej `ewolucja.T`. Gdy nikt nie osiągnie progu, rodzicami są
+  wszyscy żywi (wariant awaryjny).
+- `"top"` – rodzicami są żywi agenci z górnych `q · N` zasobów, gdzie
+  `ewolucja.q` (`0 < q <= 1`) to udział rodziców, a `N = populacja.N`.
+  Liczba rodziców to `max(1, round(q · N))`; agenci z remisem na granicy
+  wchodzą wszyscy, a gdy żywych jest mniej – rodzicami są wszyscy żywi.
+  W tym trybie nie ma wariantu awaryjnego, a `ewolucja.T` jest ignorowane.
+
+Przy `"top"` kolumna `kwalifikacja` w `agenci.csv` oznacza „w górnych
+`q · N`”. Kontrola jakości sprawdza obie reguły.
+
 ## Uruchamianie serii
 
 Definicja serii łączy konfigurację bazową, wspólne wartości, warianty oraz

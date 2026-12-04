@@ -75,6 +75,71 @@ def test_kwalifikacja_awaryjna_gdy_nikt_nie_osiaga_progu(stan):
     assert not np.shares_memory(maska, stan.zywy)
 
 
+# --- kwalifikacja_top ----------------------------------------------------------------
+
+def test_top_rodzicami_najbogatsi_zywi(stan):
+    # q = 0,5 → n = 2 → granica = 2. największa wśród żywych (5, 3, 2) = 3
+    maska, awaryjny = ewolucja.kwalifikacja_top(stan, q=0.5)
+
+    # A0 i A2 – tak; martwy A3 – nie, mimo najwięcej zasobów
+    assert maska.tolist() == [True, False, True, False]
+    assert awaryjny is False
+
+
+def test_top_remis_na_granicy_wchodza_wszyscy(stan):
+    stan.zasoby_agentow[2] = 5.0   # A2 ma tyle co A0
+
+    maska, _ = ewolucja.kwalifikacja_top(stan, q=0.25)   # n = 1, granica 5.0
+
+    # rodziców jest 2, czyli więcej niż n
+    assert maska.tolist() == [True, False, True, False]
+
+
+def test_top_n_liczone_od_N_a_nie_od_zywych(stan):
+    # n = round(0,75 · 4) = 3 (od 3 żywych byłoby round(2,25) = 2); żywych 3 ≤ n
+    maska, awaryjny = ewolucja.kwalifikacja_top(stan, q=0.75)
+
+    assert maska.tolist() == [True, True, True, False]
+    assert awaryjny is False
+    assert not np.shares_memory(maska, stan.zywy)
+
+
+def test_top_co_najmniej_jeden_rodzic(stan):
+    # round(0,01 · 4) = 0, ale n = max(1, 0) = 1
+    maska, _ = ewolucja.kwalifikacja_top(stan, q=0.01)
+
+    assert maska.tolist() == [True, False, False, False]
+
+
+def test_top_60_rodzicow_przy_q_03_i_N_200():
+    s = pusty_stan(H=20, W=20, N=200, L=L)
+    s.zywy[:] = True
+    # różne zasoby 0…199 w losowej kolejności – bez remisów
+    s.zasoby_agentow[:] = np.random.default_rng(0).permutation(200).astype(float)
+
+    maska, _ = ewolucja.kwalifikacja_top(s, q=0.3)
+
+    assert maska.sum() == 60
+    # najbiedniejszy rodzic bogatszy od najbogatszego nie-rodzica
+    assert s.zasoby_agentow[maska].min() > s.zasoby_agentow[~maska].max()
+
+
+@pytest.mark.parametrize(
+    ("ew", "oczekiwana"),
+    [
+        ({"selekcja": "prog", "T": T}, [True, False, True, False]),
+        # brak klucza = "prog"
+        ({"T": T}, [True, False, True, False]),
+        # "top" – T ignorowane
+        ({"selekcja": "top", "q": 0.25, "T": T}, [True, False, False, False]),
+    ],
+)
+def test_kwalifikacja_wg_reguly(stan, ew, oczekiwana):
+    maska, _ = ewolucja.kwalifikacja_wg_reguly(stan, ew)
+
+    assert maska.tolist() == oczekiwana
+
+
 # --- nowe_pokolenie ------------------------------------------------------------------
 
 def test_nowe_pokolenie_rodzice_tylko_z_zakwalifikowanych(stan, cfg):

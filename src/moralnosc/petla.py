@@ -6,7 +6,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from moralnosc.ewolucja import (
-    kwalifikacja,
+    kwalifikacja_wg_reguly,
     nowe_pokolenie,
     pokolenie_zerowe,
     roznorodnosc as oblicz_roznorodnosc,
@@ -194,7 +194,8 @@ def wykonaj_pokolenie(
             pusta_maska = np.zeros(stan.zywy.shape, dtype=np.bool_)
             return pomiar, pusta_maska, False, False
 
-    maska, awaryjny = kwalifikacja(stan, cfg["ewolucja"]["T"])
+    # reguła selekcji z konfiguracji: "prog" (KM3) albo "top" (KM4, #65)
+    maska, awaryjny = kwalifikacja_wg_reguly(stan, cfg["ewolucja"])
     zarejestruj_smierc(
         pomiar,
         stan.zywy,
