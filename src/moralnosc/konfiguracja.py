@@ -15,10 +15,10 @@ DOZWOLONE_POLA = {
     "plansza": {"H", "W"},
     "populacja": {"N"},
     "zasoby": {"c_min", "c_max", "alfa"},
-    "obserwacje": {"skala"},
+    "obserwacje": {"skala", "skala_pol", "skala_agentow"},
     "koszty": {"m", "ruch", "s", "k_dar", "c_k", "p", "x"},
     "siec": {"tryb", "tau", "h"},
-    "ewolucja": {"T", "E0", "r", "sigma", "w_max", "R"},
+    "ewolucja": {"selekcja", "T", "q", "E0", "r", "sigma", "w_max", "R"},
     "zapis": {"katalog", "dylematy"},
 }
 
@@ -30,6 +30,7 @@ DOMYSLNE_WARTOSCI = {
     ("koszty", "k_dar"): 1.0,
     ("siec", "h"): 0,
     ("ewolucja", "r"): "auto",
+    ("ewolucja", "selekcja"): "prog",
     ("zapis", "dylematy"): True,
 }
 
@@ -55,8 +56,13 @@ def _sprawdz_strukture(cfg: dict) -> None:
             _blad(f"{sekcja}.{nieznane_pola[0]}", "nieznany parametr")
 
         domyslne = {pole for nazwa, pole in DOMYSLNE_WARTOSCI if nazwa == sekcja}
-        opcjonalne = domyslne | ({"skala"} if sekcja == "obserwacje" else set())
+        # skale wejść mają domyślne liczone z innych kluczy (_uzupelnij_domyslne)
+        opcjonalne = domyslne | (
+            {"skala", "skala_pol", "skala_agentow"} if sekcja == "obserwacje" else set()
+        )
         opcjonalne |= {"tau"} if sekcja == "siec" else set()
+        # T i q są wymagane zależnie od reguły selekcji – sprawdza to walidacja
+        opcjonalne |= {"T", "q"} if sekcja == "ewolucja" else set()
         brakujace = sorted(pola - opcjonalne - set(cfg[sekcja]))
         if brakujace:
             _blad(f"{sekcja}.{brakujace[0]}", "brak wymaganego parametru")
@@ -66,6 +72,9 @@ def _uzupelnij_domyslne(cfg: dict) -> None:
     for (sekcja, pole), wartosc in DOMYSLNE_WARTOSCI.items():
         cfg[sekcja].setdefault(pole, wartosc)
     cfg["obserwacje"].setdefault("skala", cfg["zasoby"]["c_max"])
+    # najpierw skala, potem osobne skale – domyślnie obie równe wspólnej (jak w KM3)
+    cfg["obserwacje"].setdefault("skala_pol", cfg["obserwacje"]["skala"])
+    cfg["obserwacje"].setdefault("skala_agentow", cfg["obserwacje"]["skala"])
 
 
 def _int(cfg: dict, sekcja: str, pole: str) -> int:
@@ -138,6 +147,9 @@ def waliduj_konfiguracje(cfg: dict) -> dict:
     skala = _float(cfg, "obserwacje", "skala")
     if skala <= 0:
         _blad("obserwacje.skala", "wartość musi być > 0")
+    for pole in ("skala_pol", "skala_agentow"):
+        if _float(cfg, "obserwacje", pole) <= 0:
+            _blad(f"obserwacje.{pole}", "wartość musi być > 0")
 
     m = _float(cfg, "koszty", "m")
     ruch = _float(cfg, "koszty", "ruch")
@@ -175,14 +187,25 @@ def waliduj_konfiguracje(cfg: dict) -> dict:
     if h < 0:
         _blad("siec.h", "wartość musi być >= 0")
 
-    T = _float(cfg, "ewolucja", "T")
+    ew = cfg["ewolucja"]
+    selekcja = _tekst(cfg, "ewolucja", "selekcja")
+    if selekcja not in {"prog", "top"}:
+        _blad("ewolucja.selekcja", "dozwolone wartości to 'prog' albo 'top'")
+    if selekcja == "prog" and "T" not in ew:
+        _blad("ewolucja.T", "brak parametru wymaganego przy selekcji 'prog'")
+    if selekcja == "top" and "q" not in ew:
+        _blad("ewolucja.q", "brak parametru wymaganego przy selekcji 'top'")
+    # T przy "top" jest dozwolone i ignorowane (referencyjna_km4.toml zostawia T z KM3)
+    if "T" in ew and _float(cfg, "ewolucja", "T") < 0:
+        _blad("ewolucja.T", "wartość musi być >= 0")
+    if "q" in ew and not 0 < _float(cfg, "ewolucja", "q") <= 1:
+        _blad("ewolucja.q", "musi spełniać warunek 0 < q <= 1")
+
     E0 = _float(cfg, "ewolucja", "E0")
     r = cfg["ewolucja"]["r"]
     sigma = _float(cfg, "ewolucja", "sigma")
     w_max = _float(cfg, "ewolucja", "w_max")
     R = _int(cfg, "ewolucja", "R")
-    if T < 0:
-        _blad("ewolucja.T", "wartość musi być >= 0")
     if E0 <= 0:
         _blad("ewolucja.E0", "wartość musi być > 0")
     if r != "auto":

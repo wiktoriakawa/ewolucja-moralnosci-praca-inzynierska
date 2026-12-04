@@ -27,6 +27,9 @@ alfa = 1.0
 [obserwacje]
 # Domyślnie c_max. Wejście „własne zasoby” (E0 / skala = 10) może dominować
 # wyjścia – do sprawdzenia w kalibracji.
+# Osobne skale (KM4, #66): skala_pol – zasoby pól (pod agentem, przed nim),
+# skala_agentow – zasoby agentów (własne, sąsiada). Domyślnie obie = skala.
+# W konfiguracji KM4: skala_pol = 5.0 (c_max), skala_agentow = 50.0 (E0).
 skala = 5.0
 
 [koszty]
@@ -49,6 +52,9 @@ tau = 1.0
 h = 0
 
 [ewolucja]
+# Selekcja: "prog" (domyślnie, KM3) – rodzicami żywi z zasobami ≥ T;
+# "top" (KM4, #65) – rodzicami żywi z górnych q · N zasobów (remisy wchodzą),
+# np. selekcja = "top" i q = 0.3. T jest wtedy ignorowane.
 # Rodzic kończy pokolenie z co najmniej pulą startową; do kalibracji.
 T = 50.0
 # Z próby przeżycia (proba_przezycia.py): przy E0 = 100 nikt nie osiągał T.
