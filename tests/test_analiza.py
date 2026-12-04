@@ -127,6 +127,39 @@ def _kontrola(raport, nazwa):
     return next(wynik for wynik in raport if wynik["kontrola"] == nazwa)
 
 
+def _top(q: float, kwalifikacja: list[bool]) -> bool:
+    """Wynik kontroli kwalifikacji przy selekcji "top".
+
+    Czterech żywych z zasobami 5, 2, 3, 3 (remis na 2. miejscu), N = 4.
+    """
+    pokolenia, agenci, dylematy = _tabele()
+    agenci = pd.concat([agenci.loc[[0]]] * 4, ignore_index=True)
+    agenci["id"] = range(4)
+    agenci["zasoby_koniec"] = [5.0, 2.0, 3.0, 3.0]
+    agenci["kwalifikacja"] = kwalifikacja
+    pokolenia.loc[0, "zywi_koniec"] = 4
+    pokolenia.loc[0, "zakwalifikowani"] = sum(kwalifikacja)
+    konfiguracja = _konfiguracja()
+    konfiguracja["konfiguracja"]["populacja"]["N"] = 4
+    konfiguracja["konfiguracja"]["ewolucja"] = {"selekcja": "top", "q": q}
+    raport = sprawdz_przebieg(konfiguracja, pokolenia, agenci, dylematy)
+    return _kontrola(raport, "kwalifikacja_zgodna_z_regula")["poprawna"]
+
+
+def test_top_kwalifikacja_zgodna_z_remisem():
+    # q = 0,5 → n = 2, granica 3 – remis na granicy wchodzi
+    assert _top(0.5, [True, False, True, True]) is True
+
+
+def test_top_wykrywa_pominiety_remis():
+    assert _top(0.5, [True, False, True, False]) is False
+
+
+def test_top_wykrywa_za_duzo_rodzicow():
+    # q = 0,25 → n = 1, granica 5 – rodzicem tylko pierwszy agent
+    assert _top(0.25, [True, False, True, True]) is False
+
+
 def test_sprawdz_przebieg_wykrywa_niezgodne_D():
     """Kontrola wykrywa naruszenie równania S + K + N_o = D."""
     pokolenia, agenci, dylematy = _tabele()

@@ -38,7 +38,15 @@ def poprawna_konfiguracja() -> dict:
             "x": 5.0,
         },
         "siec": {"tryb": "softmax", "tau": 1.0, "h": 8},
-        "ewolucja": {"T": 50.0, "E0": 50.0, "r": "auto", "sigma": 0.2, "w_max": 4.0, "R": 2},
+        "ewolucja": {
+            "selekcja": "prog",
+            "T": 50.0,
+            "E0": 50.0,
+            "r": "auto",
+            "sigma": 0.2,
+            "w_max": 4.0,
+            "R": 2,
+        },
         "zapis": {"katalog": "wyniki/test", "dylematy": True},
     }
 
@@ -233,6 +241,42 @@ def test_odrzuca_nieznany_tryb_sieci():
     cfg["siec"]["tryb"] = "losowy"
 
     with pytest.raises(BladKonfiguracji, match=r"siec\.tryb.*argmax.*softmax"):
+        waliduj_konfiguracje(cfg)
+
+
+def test_domyslna_selekcja_prog():
+    cfg = poprawna_konfiguracja()
+    del cfg["ewolucja"]["selekcja"]
+
+    assert waliduj_konfiguracje(cfg)["ewolucja"]["selekcja"] == "prog"
+
+
+def test_selekcja_top_bez_T_przechodzi():
+    cfg = poprawna_konfiguracja()
+    del cfg["ewolucja"]["T"]
+    cfg["ewolucja"].update(selekcja="top", q=0.3)
+
+    waliduj_konfiguracje(cfg)
+
+
+@pytest.mark.parametrize(
+    ("zmiany", "usun", "komunikat"),
+    [
+        ({"selekcja": "top"}, None, r"ewolucja\.q.*'top'"),
+        ({"selekcja": "prog"}, "T", r"ewolucja\.T.*'prog'"),
+        ({"selekcja": "turniej"}, None, r"ewolucja\.selekcja"),
+        ({"selekcja": "top", "q": 0.0}, None, r"ewolucja\.q"),
+        ({"selekcja": "top", "q": 1.1}, None, r"ewolucja\.q"),
+        ({"selekcja": "top", "q": 1}, None, r"ewolucja\.q.*zmiennoprzecinkową"),
+    ],
+)
+def test_odrzuca_zla_selekcje(zmiany, usun, komunikat):
+    cfg = poprawna_konfiguracja()
+    cfg["ewolucja"].update(zmiany)
+    if usun:
+        del cfg["ewolucja"][usun]
+
+    with pytest.raises(BladKonfiguracji, match=komunikat):
         waliduj_konfiguracje(cfg)
 
 
