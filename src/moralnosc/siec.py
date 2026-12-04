@@ -83,10 +83,31 @@ def wyjscia(
     return np.einsum("ij,ijk->ik", ukryte, W2) + b2           # N×n_wy
 
 
+def prawdopodobienstwa_akcji(
+    y: NDArray[np.float64], tryb: str, tau: float
+) -> NDArray[np.float64]:
+    """Prawdopodobieństwa akcji N×8 z wyjść y: softmax(y / tau) albo 1 dla argmax.
+
+    Ten sam wzór liczy wybór akcji w przebiegu i sonda; inny tryb → ValueError.
+    """
+    y = np.asarray(y)
+    if tryb == "argmax":
+        # przy remisie argmax bierze pierwszą akcję – tak samo jak wybierz_akcje
+        p = np.zeros(y.shape, dtype=np.float64)
+        p[np.arange(y.shape[0]), np.argmax(y, axis=1)] = 1.0
+        return p
+    if tryb == "softmax":
+        # odjęcie maksimum chroni exp przed przepełnieniem, wynik się nie zmienia
+        z = (y - np.max(y, axis=1, keepdims=True)) / tau
+        p = np.exp(z)
+        return p / np.sum(p, axis=1, keepdims=True)
+    raise ValueError(f"Nieznany tryb {tryb!r}")
+
+
 def wybierz_akcje(
     y: NDArray[np.float64], tryb: str, tau: float, rng: np.random.Generator
 ) -> NDArray[np.int64]:
-    """Jedna akcja (0–7, int64) na agenta z wyjść y.
+    """Jedna akcja na agenta z wyjść y.
 
     "argmax" – największe wyjście; "softmax" – losowanie ∝ exp(y / tau),
     tylko ten tryb zużywa rng. Inny tryb → ValueError.
@@ -95,9 +116,7 @@ def wybierz_akcje(
     if tryb == "argmax":
         akcje = np.argmax(y, axis=1)
     elif tryb == "softmax":
-        y = (y - np.max(y, axis=1, keepdims=True)) / tau
-        p = np.exp(y)
-        p /= np.sum(p, axis=1, keepdims=True)
+        p = prawdopodobienstwa_akcji(y, tryb, tau)
         u = rng.random(y.shape[0])
         akcje = np.sum(np.cumsum(p, axis=1) < u[:, None], axis=1)
         # suma skumulowana może wyjść minimalnie < 1 – indeks poza zakresem
