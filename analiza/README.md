@@ -16,14 +16,18 @@ Skrypty w katalogu:
 
 ## Dane wejściowe
 
-Należy wskazać katalog jednego przebiegu zawierający cztery pliki:
+Należy wskazać katalog jednego przebiegu zawierający pliki:
 
 ```text
 konfiguracja.json
 pokolenia.csv
 agenci.csv
-dylematy.csv
 ```
+
+`dylematy.csv` jest wymagany, jeżeli zapis dylematów był włączony. Dla
+`zapis.dylematy = false` raport odnotowuje pominięcie kontroli szczegółowych
+zdarzeń. Eksploracja pilotażu, analiza opłacalności kradzieży oraz analizy
+K1 i K4 wymagają tego pliku w przebiegach, z których odczytują dylematy.
 
 Przed uruchomieniem trzeba zainstalować zależności projektu i aktywować
 środowisko wirtualne. Polecenia należy wykonywać z katalogu głównego
@@ -55,8 +59,10 @@ i kwalifikacji oraz zgodność klas, wyników i kwot akcji.
 
 ## Kontrola powtarzalności
 
-Opcja `--porownaj` sprawdza wymaganie NF-03 przez porównanie trzech plików
-CSV dwóch przebiegów wykonanych z tą samą konfiguracją i ziarnem:
+Opcja `--porownaj` sprawdza wymaganie NF-03 przez porównanie plików CSV
+dwóch przebiegów wykonanych z tą samą konfiguracją i ziarnem. Gdy w co
+najmniej jednym przebiegu zapis dylematów jest wyłączony, raport odnotowuje
+pominięcie porównania `dylematy.csv`.
 
 ```powershell
 $env:PYTHONPATH = "src"

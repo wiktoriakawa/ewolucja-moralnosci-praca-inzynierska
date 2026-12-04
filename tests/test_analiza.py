@@ -2,6 +2,7 @@
 
 from datetime import datetime
 import json
+from pathlib import Path
 
 import pandas as pd
 
@@ -11,7 +12,11 @@ from analiza.jakosc import (
     porownaj_przebiegi,
     przygotuj_pokolenia,
     sprawdz_przebieg,
+    wczytaj_przebieg,
 )
+from moralnosc.konfiguracja import wczytaj_konfiguracje
+from moralnosc.petla import uruchom_przebieg
+from moralnosc.zapis import przygotuj_zapis
 
 
 def _konfiguracja() -> dict:
@@ -505,6 +510,45 @@ def test_analizuj_zglasza_brak_wymaganego_pliku(tmp_path):
     assert not (katalog_analizy / "przezywalnosc.png").exists()
 
 
+def test_wylaczenie_dylematow_zachowuje_pozostale_wyniki(tmp_path):
+    """To samo ziarno daje identyczne agregaty i poprawny raport w obu trybach."""
+    repo = Path(__file__).resolve().parents[1]
+    cfg = wczytaj_konfiguracje(repo / "konfiguracje/referencyjna.toml")
+    cfg["przebieg"].update(pokolenia=2, kroki=12)
+    z_dylematami = tmp_path / "z_dylematami"
+    bez_dylematow = tmp_path / "bez_dylematow"
+
+    cfg["zapis"].update(katalog=str(z_dylematami), dylematy=True)
+    uruchom_przebieg(cfg, po_pokoleniu=przygotuj_zapis(cfg))
+
+    cfg["zapis"].update(katalog=str(bez_dylematow), dylematy=False)
+    zapisz = przygotuj_zapis(cfg)
+
+    def sprawdz_i_zapisz(stan, pomiar, maska, awaryjny):
+        assert not pomiar.zdarzenia
+        zapisz(stan, pomiar, maska, awaryjny)
+
+    uruchom_przebieg(cfg, po_pokoleniu=sprawdz_i_zapisz)
+
+    assert len(pd.read_csv(z_dylematami / "dylematy.csv")) > 0
+    assert not (bez_dylematow / "dylematy.csv").exists()
+    for plik in ("pokolenia.csv", "agenci.csv"):
+        assert (z_dylematami / plik).read_bytes() == (bez_dylematow / plik).read_bytes()
+
+    konfiguracja, pokolenia, agenci, zdarzenia = wczytaj_przebieg(bez_dylematow)
+    assert zdarzenia is None
+    assert analizuj(z_dylematami, tmp_path / "analiza_pelna")
+    katalog_analizy = tmp_path / "analiza_bez_dylematow"
+    assert analizuj(bez_dylematow, katalog_analizy, katalog_porownania=z_dylematami)
+    raport = pd.read_csv(katalog_analizy / "kontrola_jakosci.csv").set_index("kontrola")
+    for kontrola in ("kontrole_dylematow", "powtarzalnosc_dylematy"):
+        assert "pominięto" in raport.loc[kontrola, "szczegoly"]
+
+    agenci.loc[0, "D"] += 1
+    raport = sprawdz_przebieg(konfiguracja, pokolenia, agenci, zdarzenia)
+    assert not _kontrola(raport, "S_plus_K_plus_N_o_rowne_D")["poprawna"]
+
+
 def test_main_tworzy_katalog_z_nazwa_przebiegu_i_data(tmp_path):
     """Interfejs tworzy osobny katalog opisany nazwą przebiegu i czasem."""
     katalog_wynikow = tmp_path / "przebieg_testowy"
@@ -542,3 +586,7 @@ def test_porownaj_przebiegi_sprawdza_powtarzalnosc_csv(tmp_path):
     rozne = porownaj_przebiegi(katalog_a, katalog_b)
 
     assert _kontrola(rozne, "powtarzalnosc_agenci")["poprawna"] is False
+
+    (katalog_b / "dylematy.csv").unlink()
+    rozne = porownaj_przebiegi(katalog_a, katalog_b)
+    assert _kontrola(rozne, "powtarzalnosc_dylematy")["poprawna"] is False

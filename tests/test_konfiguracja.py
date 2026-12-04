@@ -39,7 +39,7 @@ def poprawna_konfiguracja() -> dict:
         },
         "siec": {"tryb": "softmax", "tau": 1.0, "h": 8},
         "ewolucja": {"T": 50.0, "E0": 50.0, "r": "auto", "sigma": 0.2, "w_max": 4.0, "R": 2},
-        "zapis": {"katalog": "wyniki/test"},
+        "zapis": {"katalog": "wyniki/test", "dylematy": True},
     }
 
 
@@ -77,6 +77,7 @@ def test_uzupelnia_wartosci_domyslne():
     del cfg["siec"]["tau"]
     del cfg["siec"]["h"]
     del cfg["ewolucja"]["r"]
+    del cfg["zapis"]["dylematy"]
 
     wynik = waliduj_konfiguracje(cfg)
 
@@ -87,6 +88,7 @@ def test_uzupelnia_wartosci_domyslne():
     assert wynik["siec"]["tau"] == 1.0
     assert wynik["siec"]["h"] == 0
     assert wynik["ewolucja"]["r"] == "auto"
+    assert wynik["zapis"]["dylematy"] is True
 
 
 def test_odrzuca_brakujaca_sekcje():
@@ -132,6 +134,7 @@ def test_odrzuca_nieznana_sekcje_i_parametr():
         ("siec.h", 2.0),
         ("ewolucja.r", 1),
         ("zapis.katalog", 1),
+        ("zapis.dylematy", 0),
     ],
 )
 def test_odrzuca_niepoprawny_typ(sciezka, wartosc):

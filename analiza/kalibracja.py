@@ -153,7 +153,9 @@ def wczytaj_dylematy_p0(katalog_serii: Path, przebiegi: list[str]) -> pd.DataFra
     """Dylematy pokolenia 0 (przebieg, id, akcja) – w K1 to ok. 1 % pliku, reszty nie wczytujemy."""
     tabele = []
     for nazwa in przebiegi:
-        d = pd.read_csv(katalog_serii / nazwa / "dylematy.csv", usecols=["pokolenie", "id", "akcja"])
+        d = ek.wczytaj_plik_dylematow(
+            katalog_serii / nazwa, kolumny=["pokolenie", "id", "akcja"]
+        )
         tabele.append(d.loc[d["pokolenie"].eq(0), ["id", "akcja"]].assign(przebieg=nazwa))
     return pd.concat(tabele, ignore_index=True)
 
@@ -555,7 +557,9 @@ def wczytaj_rodzenstwo(katalog_serii: Path, przebiegi: list[str], agenci: pd.Dat
     """udzial_rodzenstwa przebieg po przebiegu – z dylematy.csv tylko kolumny pokolenie, id, id_celu."""
     tabele = []
     for nazwa in przebiegi:
-        d = pd.read_csv(katalog_serii / nazwa / "dylematy.csv", usecols=["pokolenie", "id", "id_celu"])
+        d = ek.wczytaj_plik_dylematow(
+            katalog_serii / nazwa, kolumny=["pokolenie", "id", "id_celu"]
+        )
         tabele.append(udzial_rodzenstwa(agenci[agenci["przebieg"].eq(nazwa)], d.assign(przebieg=nazwa)))
     return pd.concat(tabele, ignore_index=True)
 
@@ -735,7 +739,11 @@ def main(argv: list[str] | None = None) -> int:
 
     pokolenia, agenci, przebiegi = wczytaj_serie(arg.katalog)
     if arg.seria == "K1":
-        dylematy = wczytaj_dylematy_p0(arg.katalog, przebiegi)
+        try:
+            dylematy = wczytaj_dylematy_p0(arg.katalog, przebiegi)
+        except FileNotFoundError as blad:
+            print(blad, file=sys.stderr)
+            return 2
         podsumowanie = podsumuj_K1(
             pokolenia, agenci, dylematy, arg.D_min, arg.ostatnie
         )
@@ -847,7 +855,11 @@ def main(argv: list[str] | None = None) -> int:
         ]
 
     elif arg.seria == "K4":
-        rodzenstwo = wczytaj_rodzenstwo(arg.katalog, przebiegi, agenci)
+        try:
+            rodzenstwo = wczytaj_rodzenstwo(arg.katalog, przebiegi, agenci)
+        except FileNotFoundError as blad:
+            print(blad, file=sys.stderr)
+            return 2
         podsumowanie = podsumuj_K4(pokolenia, agenci, rodzenstwo, arg.a, arg.D_min, arg.ostatnie)
         ziarna = int(podsumowanie["ziarna"].max())
         zapisz_podsumowanie(

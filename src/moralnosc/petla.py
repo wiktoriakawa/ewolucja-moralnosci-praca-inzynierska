@@ -131,6 +131,7 @@ def krok(
     if pomiar is not None:
         zasoby_start = stan.zasoby_agentow.copy()
         dylemat = status_dylematu(stan, przed, zasoby_start, cfg["koszty"]["s"])
+        zapisuj_zdarzenia = cfg.get("zapis", {}).get("dylematy", True)
 
     y = wyjscia(obs, stan.genomy, cfg["siec"]["h"])
     akcje = wybierz_akcje(y, cfg["siec"]["tryb"], cfg["siec"]["tau"], rng)
@@ -152,6 +153,7 @@ def krok(
                 wynik=wynik,
                 kwota=kwota,
                 kwota_otrzymana=kwota_otrzymana,
+                zapisuj_zdarzenia=zapisuj_zdarzenia,
             )
 
     nalicz_koszty(stan, cfg["koszty"]["m"])

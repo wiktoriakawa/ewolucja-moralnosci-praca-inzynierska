@@ -13,6 +13,11 @@ from analiza import eksploracja
 from moralnosc.__main__ import main as uruchom_symulacje
 
 
+def test_wczytanie_brakujacego_logu_wskazuje_jak_wlaczyc_zapis(tmp_path):
+    with pytest.raises(FileNotFoundError, match=r"dylematy\.csv.*zapis\.dylematy = true"):
+        eksploracja.wczytaj_plik_dylematow(tmp_path)
+
+
 @pytest.fixture
 def agenci():
     """Trzech agentów jednego pokolenia: częściej dzieli, bez dylematów, częściej kradnie."""

@@ -142,6 +142,8 @@ def zarejestruj(
     wynik: str,
     kwota: float,
     kwota_otrzymana: float,
+    *,
+    zapisuj_zdarzenia: bool = True,
 ) -> None:
     """Rejestruje intencję agenta oraz szczegóły decyzji w dylemacie.
 
@@ -150,9 +152,9 @@ def zarejestruj(
     a udana kradzież zasoby utracone przez ofiarę. Liczniki transferów
     obejmują również interakcje wykonane poza dylematami.
     Jeżeli decyzja została podjęta w dylemacie, funkcja zwiększa ``D`` i
-    dokładnie jeden z liczników ``S``, ``K`` lub ``N_o`` oraz zapisuje
-    zdarzenie przeznaczone do ``dylematy.csv``. Zasoby w zdarzeniu pochodzą
-    z początku kroku.
+    dokładnie jeden z liczników ``S``, ``K`` lub ``N_o``. Przy włączonym
+    ``zapisuj_zdarzenia`` dopisuje też szczegółowe zdarzenie do zapisu w CSV.
+    Zasoby w zdarzeniu pochodzą z początku kroku.
     """
     pomiar.akcje_licznik[akcja] += 1
     if wynik == SUKCES and j != PUSTE:
@@ -177,6 +179,9 @@ def zarejestruj(
     else:
         pomiar.N_o[i] += 1
         klasa = "obojetna"
+
+    if not zapisuj_zdarzenia:
+        return
 
     wartosci = (
         stan.pokolenie,

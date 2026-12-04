@@ -54,7 +54,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Blad konfiguracji: {blad}", file=sys.stderr)
         return 2
 
-    callback = przygotuj_zapis(cfg)
+    try:
+        callback = przygotuj_zapis(cfg)
+    except OSError as blad:
+        print(f"Blad zapisu: {blad}", file=sys.stderr)
+        return 2
     stan = uruchom_przebieg(cfg, po_pokoleniu=callback)
 
     print(f"Zakonczono przebieg na pokoleniu {stan.pokolenie}.")
