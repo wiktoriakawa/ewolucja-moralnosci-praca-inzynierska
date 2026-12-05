@@ -27,7 +27,7 @@ def poprawna_konfiguracja() -> dict:
         "plansza": {"H": 4, "W": 5},
         "populacja": {"N": 6},
         "zasoby": {"c_min": 1.0, "c_max": 5.0, "alfa": 1.0},
-        "obserwacje": {"skala": 5.0},
+        "obserwacje": {"skala": 5.0, "skala_pol": 5.0, "skala_agentow": 5.0},
         "koszty": {
             "m": 1.0,
             "ruch": 0.0,
@@ -38,7 +38,15 @@ def poprawna_konfiguracja() -> dict:
             "x": 5.0,
         },
         "siec": {"tryb": "softmax", "tau": 1.0, "h": 8},
-        "ewolucja": {"T": 50.0, "E0": 50.0, "r": "auto", "sigma": 0.2, "w_max": 4.0, "R": 2},
+        "ewolucja": {
+            "selekcja": "prog",
+            "T": 50.0,
+            "E0": 50.0,
+            "r": "auto",
+            "sigma": 0.2,
+            "w_max": 4.0,
+            "R": 2,
+        },
         "zapis": {"katalog": "wyniki/test", "dylematy": True},
     }
 
@@ -70,7 +78,7 @@ def test_uzupelnia_wartosci_domyslne():
     cfg = poprawna_konfiguracja()
     cfg["plansza"] = {"H": 20, "W": 20}
     del cfg["populacja"]["N"]
-    del cfg["obserwacje"]["skala"]
+    cfg["obserwacje"] = {}   # bez skala, skala_pol i skala_agentow
     del cfg["koszty"]["ruch"]
     del cfg["koszty"]["k_dar"]
     cfg["siec"]["tryb"] = "argmax"
@@ -83,6 +91,8 @@ def test_uzupelnia_wartosci_domyslne():
 
     assert wynik["populacja"]["N"] == 200
     assert wynik["obserwacje"]["skala"] == 5.0
+    assert wynik["obserwacje"]["skala_pol"] == 5.0
+    assert wynik["obserwacje"]["skala_agentow"] == 5.0
     assert wynik["koszty"]["ruch"] == 0.0
     assert wynik["koszty"]["k_dar"] == 1.0
     assert wynik["siec"]["tau"] == 1.0
@@ -129,6 +139,7 @@ def test_odrzuca_nieznana_sekcje_i_parametr():
         ("przebieg.ziarno", 1.0),
         ("plansza.H", True),
         ("zasoby.c_min", 1),
+        ("obserwacje.skala_pol", 5),
         ("koszty.k_dar", 2),
         ("siec.tryb", 1),
         ("siec.h", 2.0),
@@ -157,6 +168,8 @@ def test_odrzuca_niepoprawny_typ(sciezka, wartosc):
         ("zasoby.c_min", -0.1),
         ("zasoby.alfa", -0.1),
         ("obserwacje.skala", 0.0),
+        ("obserwacje.skala_pol", 0.0),
+        ("obserwacje.skala_agentow", -1.0),
         ("koszty.m", 0.0),
         ("koszty.ruch", -0.1),
         ("koszty.s", 0.0),
@@ -233,6 +246,52 @@ def test_odrzuca_nieznany_tryb_sieci():
     cfg["siec"]["tryb"] = "losowy"
 
     with pytest.raises(BladKonfiguracji, match=r"siec\.tryb.*argmax.*softmax"):
+        waliduj_konfiguracje(cfg)
+
+
+def test_skale_domyslnie_rowne_skali():
+    cfg = poprawna_konfiguracja()
+    cfg["obserwacje"] = {"skala": 50.0, "skala_pol": 5.0}
+
+    wynik = waliduj_konfiguracje(cfg)["obserwacje"]
+
+    # podana skala_pol zostaje; skala_agentow = skala (nie c_max ani skala_pol)
+    assert (wynik["skala_pol"], wynik["skala_agentow"]) == (5.0, 50.0)
+
+
+def test_domyslna_selekcja_prog():
+    cfg = poprawna_konfiguracja()
+    del cfg["ewolucja"]["selekcja"]
+
+    assert waliduj_konfiguracje(cfg)["ewolucja"]["selekcja"] == "prog"
+
+
+def test_selekcja_top_bez_T_przechodzi():
+    cfg = poprawna_konfiguracja()
+    del cfg["ewolucja"]["T"]
+    cfg["ewolucja"].update(selekcja="top", q=0.3)
+
+    waliduj_konfiguracje(cfg)
+
+
+@pytest.mark.parametrize(
+    ("zmiany", "usun", "komunikat"),
+    [
+        ({"selekcja": "top"}, None, r"ewolucja\.q.*'top'"),
+        ({"selekcja": "prog"}, "T", r"ewolucja\.T.*'prog'"),
+        ({"selekcja": "turniej"}, None, r"ewolucja\.selekcja"),
+        ({"selekcja": "top", "q": 0.0}, None, r"ewolucja\.q"),
+        ({"selekcja": "top", "q": 1.1}, None, r"ewolucja\.q"),
+        ({"selekcja": "top", "q": 1}, None, r"ewolucja\.q.*zmiennoprzecinkową"),
+    ],
+)
+def test_odrzuca_zla_selekcje(zmiany, usun, komunikat):
+    cfg = poprawna_konfiguracja()
+    cfg["ewolucja"].update(zmiany)
+    if usun:
+        del cfg["ewolucja"][usun]
+
+    with pytest.raises(BladKonfiguracji, match=komunikat):
         waliduj_konfiguracje(cfg)
 
 

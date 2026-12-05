@@ -38,7 +38,7 @@ def stan():
 # --- obserwacje ----------------------------------------------------------------------
 
 def test_obserwacje_agenta_zwroconego_do_sasiada(stan):
-    obs, przed = populacja.obserwacje(stan, skala=4.0)
+    obs, przed = populacja.obserwacje(stan, skala_pol=4.0, skala_agentow=4.0)
 
     assert obs.shape == (2, 5)
     assert obs.dtype == np.float64
@@ -117,6 +117,41 @@ def test_usun_martwych_pomija_juz_martwego_agenta(stan):
 def test_obserwacje_przy_scianie(stan):
     # pułapka: wiersz −1 to w NumPy wiersz 2 (zasób 2.2) – ma wyjść 0
     stan.kierunki[0] = POLNOC
-    obs, przed = populacja.obserwacje(stan, skala=4.0)
+    obs, przed = populacja.obserwacje(stan, skala_pol=4.0, skala_agentow=4.0)
     assert przed[0] == PUSTE
     np.testing.assert_allclose(obs[0, 2:], [0.0, 0.0, 0.0])
+
+
+# --- osobne skale (#66) --------------------------------------------------------------
+
+def test_obserwacje_osobne_skale(stan):
+    obs, _ = populacja.obserwacje(stan, skala_pol=2.0, skala_agentow=8.0)
+
+    # [własne / 8, pod sobą / 2, przed sobą / 2, obecność, zasoby sąsiada / 8]
+    np.testing.assert_allclose(obs[0], [2.0 / 8, 1.0 / 2, 0.5 / 2, 1.0, 6.0 / 8])
+    np.testing.assert_allclose(obs[1], [6.0 / 8, 0.5 / 2, 4.0 / 2, 0.0, 0.0])
+
+
+def test_obserwacje_obecnosc_i_sciana_niezalezne_od_skal(stan):
+    # A0 patrzy w ścianę – pole przed, obecność i sąsiad to zera przy dowolnych skalach
+    stan.kierunki[0] = POLNOC
+    obs, przed = populacja.obserwacje(stan, skala_pol=0.5, skala_agentow=100.0)
+    assert przed[0] == PUSTE
+    np.testing.assert_allclose(obs[0, 2:], [0.0, 0.0, 0.0])
+
+    # A0 patrzy na A1 – obecność to 1.0, nie dzielona przez żadną skalę
+    stan.kierunki[0] = POLUDNIE
+    obs, _ = populacja.obserwacje(stan, skala_pol=0.5, skala_agentow=100.0)
+    assert obs[0, 3] == 1.0
+
+
+@pytest.mark.parametrize(
+    ("ob", "oczekiwane"),
+    [
+        ({"skala": 50.0}, (50.0, 50.0)),
+        ({"skala": 50.0, "skala_pol": 5.0}, (5.0, 50.0)),
+        ({"skala": 50.0, "skala_pol": 5.0, "skala_agentow": 40.0}, (5.0, 40.0)),
+    ],
+)
+def test_skale_wejsc(ob, oczekiwane):
+    assert populacja.skale_wejsc(ob) == oczekiwane
