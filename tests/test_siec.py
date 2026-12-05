@@ -55,6 +55,38 @@ def test_softmax_to_samo_ziarno_te_same_akcje():
     assert np.array_equal(akcje1, akcje2)
 
 
+def test_softmax_przy_malym_tau_jak_argmax():
+    N = 500
+    rng = np.random.default_rng(5)
+    y = rng.random((N, N_WY))
+    # wybrana akcja ma wyjście większe o ponad 1 od pozostałych – bez remisów
+    wybrane = rng.integers(0, N_WY, size=N)
+    y[np.arange(N), wybrane] += 2.0
+
+    akcje = siec.wybierz_akcje(y, "softmax", tau=0.01, rng=rng)
+
+    # przy τ = 0,01 pozostałe akcje mają p < e^(-100) – softmax = argmax
+    np.testing.assert_array_equal(akcje, wybrane)
+    np.testing.assert_array_equal(akcje, siec.wybierz_akcje(y, "argmax", 0.01, rng))
+
+
+def test_softmax_przy_duzym_tau_prawie_rownomierny():
+    # te same, wyraźnie różne wyjścia dla wszystkich – przy τ = 1 akcja 3 byłaby najczęstsza
+    N = 40_000
+    y = np.tile([0.0, 1.0, 2.0, 3.0, 0.0, 0.0, 0.0, 0.0], (N, 1))
+
+    akcje = siec.wybierz_akcje(y, "softmax", tau=1000.0, rng=np.random.default_rng(11))
+
+    czestosci = np.bincount(akcje, minlength=N_WY) / N
+    # p ≈ 1/8 ± 0,0004; błąd losowy częstości ≈ 0,0017 – tolerancja 0,01 to ok. 6 błędów
+    np.testing.assert_allclose(czestosci, 1 / N_WY, atol=0.01)
+
+
+def test_wybierz_akcje_nieznany_tryb():
+    with pytest.raises(ValueError, match="losowy"):
+        siec.wybierz_akcje(np.zeros((2, N_WY)), "losowy", 1.0, np.random.default_rng(0))
+
+
 # --- długość genomu ----------------------------------------------------------------------
 
 def test_dlugosc_genomu_wedlug_wzoru():

@@ -1,4 +1,6 @@
 """Testy ewolucja.py."""
+import copy
+
 import numpy as np
 import pytest
 
@@ -54,6 +56,19 @@ def test_mutuj_przy_r_zero_kopiuje_genom():
     np.testing.assert_array_equal(potomkowie, rodzice)
     assert not np.shares_memory(potomkowie, rodzice)    # nowa tablica
     np.testing.assert_array_equal(rodzice, kopia)       # wejście nietknięte
+
+
+def test_mutuj_przy_duzym_sigma_wagi_w_zakresie():
+    rng = np.random.default_rng(2)
+    rodzice = rng.uniform(-4.0, 4.0, size=(50, L))
+    kopia = rodzice.copy()
+
+    # r = 1 i σ = 100: prawie każda waga wypadłaby poza [−4, 4] bez przycięcia
+    potomkowie = ewolucja.mutuj(rodzice, r=1.0, sigma=100.0, w_max=4.0, rng=rng)
+
+    assert np.all(np.abs(potomkowie) <= 4.0)
+    assert np.mean(np.abs(potomkowie) == 4.0) > 0.9   # przycięcie naprawdę zadziałało
+    np.testing.assert_array_equal(rodzice, kopia)
 
 
 # --- kwalifikacja --------------------------------------------------------------------
@@ -165,6 +180,22 @@ def test_nowe_pokolenie_rodzice_tylko_z_zakwalifikowanych(stan, cfg):
     sprawdz_niezmienniki(stan)
 
 
+def test_nowe_pokolenie_to_samo_ziarno_identyczne(stan, cfg):
+    maska, _ = ewolucja.kwalifikacja(stan, T)
+    a, b, c = copy.deepcopy(stan), copy.deepcopy(stan), copy.deepcopy(stan)
+
+    rodzice_a = ewolucja.nowe_pokolenie(a, maska, cfg, np.random.default_rng(21))
+    rodzice_b = ewolucja.nowe_pokolenie(b, maska, cfg, np.random.default_rng(21))
+    ewolucja.nowe_pokolenie(c, maska, cfg, np.random.default_rng(22))
+
+    # NF-03: ten sam stan i ziarno → identyczne nowe pokolenie
+    np.testing.assert_array_equal(rodzice_a, rodzice_b)
+    for pole in ("genomy", "pozycje", "zajetosc", "kierunki", "rodzic", "ids"):
+        np.testing.assert_array_equal(getattr(a, pole), getattr(b, pole), err_msg=pole)
+    # inne ziarno → inne genomy (mutacja) – test nie jest pusty
+    assert not np.array_equal(a.genomy, c.genomy)
+
+
 # --- rozmiesc_potomkow ---------------------------------------------------------------
 
 def test_rozmiesc_potomkow_na_pelnej_planszy():
@@ -176,6 +207,31 @@ def test_rozmiesc_potomkow_na_pelnej_planszy():
 
     assert sorted(zajetosc.ravel().tolist()) == list(range(H * W))
     np.testing.assert_array_equal(zajetosc[pozycje[:, 0], pozycje[:, 1]], np.arange(H * W))
+
+
+def test_rozmiesc_potomkow_za_duzo_potomkow():
+    # 13 potomków na 12 polach – błąd zamiast nieskończonego powiększania promienia
+    with pytest.raises(ValueError, match="nie zmieści się"):
+        ewolucja.rozmiesc_potomkow(
+            np.zeros((H * W + 1, 2), dtype=np.int64), 1, H, W, np.random.default_rng(0)
+        )
+
+
+@pytest.mark.parametrize("ziarno", range(20))
+def test_potomkowie_w_kwadracie_R_wokol_rodzica(ziarno):
+    # plansza 10×10, 8 potomków – kwadrat (2R+1)² nigdy się nie zapełni, R nie rośnie
+    H_, W_, R = 10, 10, 2
+    rodzice = np.array([[0, 0], [0, 0], [9, 9], [5, 5], [5, 5], [5, 5], [0, 7], [9, 2]])
+
+    pozycje, zajetosc = ewolucja.rozmiesc_potomkow(rodzice, R, H_, W_, np.random.default_rng(ziarno))
+
+    # w kwadracie o promieniu R wokół rodzica (Chebyszew) i na planszy (przycięcie przy brzegu)
+    assert np.all(np.abs(pozycje - rodzice).max(axis=1) <= R)
+    assert np.all((pozycje >= 0) & (pozycje < [H_, W_]))
+    # bez kolizji, mapa zajętości zgodna z pozycjami
+    assert len({tuple(p) for p in pozycje}) == len(rodzice)
+    np.testing.assert_array_equal(zajetosc[pozycje[:, 0], pozycje[:, 1]], np.arange(len(rodzice)))
+    assert np.count_nonzero(zajetosc != PUSTE) == len(rodzice)
 
 
 # --- roznorodnosc --------------------------------------------------------------------
