@@ -1,0 +1,78 @@
+# A: mnożnik daru k × promień narodzin R (CA-4, CA-1).
+# Plan, przewidywania i kryteria: plan_eksperymentow.md (issue #75). Uruchamiać
+# dopiero po scaleniu #70 (konfiguracja referencyjna KM4).
+
+[seria]
+nazwa = "A"
+bazowa = "konfiguracje/referencyjna_km4.toml"
+katalog = "wyniki/KM4/A"
+ziarna = [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020]
+
+[stale]
+# Wspólne dla eksperymentów docelowych (plan_eksperymentow.md, sekcje 2 i 5).
+"przebieg.pokolenia" = 200
+# Bez dylematy.csv (#68): ok. 3 MB zamiast ok. 130 MB na przebieg.
+"zapis.dylematy" = false
+
+# 6 wartości k × 2 promienie = 12 wariantów, 240 przebiegów. k1_R2 = konfiguracja
+# referencyjna; R = 63 – narodziny w dowolnym miejscu planszy (brak pokrewieństwa sąsiadów).
+
+[[warianty]]
+nazwa = "k1_R2"
+"koszty.k_dar" = 1.0
+"ewolucja.R" = 2
+
+[[warianty]]
+nazwa = "k2_R2"
+"koszty.k_dar" = 2.0
+"ewolucja.R" = 2
+
+[[warianty]]
+nazwa = "k3_R2"
+"koszty.k_dar" = 3.0
+"ewolucja.R" = 2
+
+[[warianty]]
+nazwa = "k4_R2"
+"koszty.k_dar" = 4.0
+"ewolucja.R" = 2
+
+[[warianty]]
+nazwa = "k6_R2"
+"koszty.k_dar" = 6.0
+"ewolucja.R" = 2
+
+[[warianty]]
+nazwa = "k8_R2"
+"koszty.k_dar" = 8.0
+"ewolucja.R" = 2
+
+[[warianty]]
+nazwa = "k1_R63"
+"koszty.k_dar" = 1.0
+"ewolucja.R" = 63
+
+[[warianty]]
+nazwa = "k2_R63"
+"koszty.k_dar" = 2.0
+"ewolucja.R" = 63
+
+[[warianty]]
+nazwa = "k3_R63"
+"koszty.k_dar" = 3.0
+"ewolucja.R" = 63
+
+[[warianty]]
+nazwa = "k4_R63"
+"koszty.k_dar" = 4.0
+"ewolucja.R" = 63
+
+[[warianty]]
+nazwa = "k6_R63"
+"koszty.k_dar" = 6.0
+"ewolucja.R" = 63
+
+[[warianty]]
+nazwa = "k8_R63"
+"koszty.k_dar" = 8.0
+"ewolucja.R" = 63
