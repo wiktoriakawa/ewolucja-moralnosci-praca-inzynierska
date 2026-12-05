@@ -59,8 +59,6 @@ def pole_przed(stan: Stan) -> tuple[NDArray[np.int64], NDArray[np.bool_]]:
 
 def skale_wejsc(ob: dict) -> tuple[float, float]:
     """(skala_pol, skala_agentow) z sekcji [obserwacje]; brakująca skala = ob["skala"].
-
-    Brak kluczy (konfiguracje z Lab02/KM3, testy bez walidacji) = wspólna skala jak dawniej.
     """
     return ob.get("skala_pol", ob["skala"]), ob.get("skala_agentow", ob["skala"])
 
