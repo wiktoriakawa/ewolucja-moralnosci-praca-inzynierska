@@ -8,6 +8,7 @@ import pytest
 
 from moralnosc import seria
 from moralnosc.konfiguracja import BladKonfiguracji
+from moralnosc.populacja import skale_wejsc
 
 
 KATALOG_REPO = Path(__file__).resolve().parents[1]
@@ -140,6 +141,46 @@ def test_k1_tworzy_27_poprawnych_konfiguracji():
     assert len(konfiguracje) == 27
     assert {cfg["siec"]["h"] for cfg in konfiguracje} == {8}
     assert {cfg["przebieg"]["ziarno"] for cfg in konfiguracje} == {401, 402, 403}
+
+
+def test_k1_siec_uzywa_skali_z_wariantu():
+    """Skale wejść sieci liczone po nałożeniu wariantu: skala 5/10/50 → (5, 5)/(10, 10)/(50, 50)."""
+    definicja = seria.wczytaj_serie(KATALOG_REPO / "konfiguracje/kalibracja/K1.toml")
+    bazowa = seria.wczytaj_baze(KATALOG_REPO / definicja.bazowa)
+
+    # skale_wejsc – tę parę dostaje populacja.obserwacje w petla.krok
+    uzyte = {
+        (cfg["obserwacje"]["skala"], skale_wejsc(cfg["obserwacje"]))
+        for cfg in (
+            seria.zbuduj_konfiguracje(definicja, plan, bazowa)
+            for plan in seria.rozwin_serie(definicja)
+        )
+    }
+
+    assert uzyte == {(s, (s, s)) for s in (5.0, 10.0, 50.0)}
+
+
+def test_jawna_skala_pol_z_bazy_zostaje_przy_zmianie_skali(tmp_path):
+    bazowa = tmp_path / "bazowa.toml"
+    _zapisz_bazowa(bazowa)
+    tekst = bazowa.read_text(encoding="utf-8")
+    bazowa.write_text(tekst.replace("skala = 2.0", "skala = 2.0\nskala_pol = 3.0"), encoding="utf-8")
+    definicja_toml = tmp_path / "seria.toml"
+    _zapisz_serie(
+        definicja_toml,
+        bazowa,
+        tmp_path / "wyniki",
+        """[[warianty]]
+nazwa = "s9"
+"obserwacje.skala" = 9.0""",
+    )
+    definicja = seria.wczytaj_serie(definicja_toml)
+    plan = seria.rozwin_serie(definicja)[0]
+
+    cfg = seria.zbuduj_konfiguracje(definicja, plan, seria.wczytaj_baze(bazowa))
+
+    # skala_pol podana jawnie zostaje, skala_agentow bierze skalę z wariantu
+    assert skale_wejsc(cfg["obserwacje"]) == (3.0, 9.0)
 
 
 def test_k2_tworzy_18_poprawnych_konfiguracji():
