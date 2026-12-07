@@ -481,6 +481,16 @@ def sprawdz_przebieg(
         )
     )
 
+    # w trybie "top" wariantu awaryjnego nie ma w żadnym pokoleniu, także po wymarciu
+    if selekcja == "top":
+        wyniki.append(
+            _wynik_kontroli(
+                "brak_wariantu_awaryjnego_w_trybie_top",
+                bool((~awaryjne).all()),
+                f"bledne_pokolenia={int(awaryjne.sum())}",
+            )
+        )
+
     if dylematy is not None:
         wyniki.extend(
             _sprawdz_zdarzenia_dylematow(
