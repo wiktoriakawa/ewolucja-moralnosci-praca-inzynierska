@@ -127,7 +127,7 @@ def krok(
     migawki z początku kroku oraz zgony spowodowane wyczerpaniem zasobów.
     Brak pomiaru pozwala uruchamiać samą mechanikę, np. w próbie przeżycia.
     """
-    # osobne skale pól i agentów 
+    # osobne skale pól i agentów
     obs, przed = obserwacje(stan, *skale_wejsc(cfg["obserwacje"]))
     if pomiar is not None:
         zasoby_start = stan.zasoby_agentow.copy()
