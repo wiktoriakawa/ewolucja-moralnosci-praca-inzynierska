@@ -20,6 +20,7 @@ from moralnosc.pomiar import (
     status_dylematu,
     zarejestruj,
     zarejestruj_smierc,
+    zmierz_sonde,
 )
 from moralnosc.populacja import obserwacje, ruch, skale_wejsc, usun_martwych
 from moralnosc.siec import wybierz_akcje, wyjscia
@@ -188,6 +189,7 @@ def wykonaj_pokolenie(
     pomiar = pusty_pomiar(
         N=stan.zywy.size,
         roznorodnosc=oblicz_roznorodnosc(stan.genomy),
+        sonda=zmierz_sonde(stan.genomy, cfg),
     )
 
     for _ in range(cfg["przebieg"]["kroki"]):
