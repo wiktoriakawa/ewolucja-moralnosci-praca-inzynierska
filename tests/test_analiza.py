@@ -160,6 +160,29 @@ def test_top_wykrywa_za_duzo_rodzicow():
     assert _top(0.25, [True, False, True, True]) is False
 
 
+def test_top_wykrywa_wariant_awaryjny_takze_po_wymarciu():
+    """W trybie "top" nie ma wariantu awaryjnego – flaga True to błąd danych."""
+    pokolenia, agenci, dylematy = _tabele()
+    konfiguracja = _konfiguracja()
+    konfiguracja["konfiguracja"]["ewolucja"] = {"selekcja": "top", "q": 0.5}
+
+    raport = sprawdz_przebieg(konfiguracja, pokolenia, agenci, dylematy)
+    assert _kontrola(raport, "brak_wariantu_awaryjnego_w_trybie_top")["poprawna"] is True
+
+    # jak po wymarciu: zero zakwalifikowanych, ale flaga awaryjny ustawiona
+    pokolenia.loc[0, "awaryjny"] = True
+    pokolenia.loc[0, "zakwalifikowani"] = 0
+    agenci["kwalifikacja"] = False
+    raport = sprawdz_przebieg(konfiguracja, pokolenia, agenci, dylematy)
+    assert _kontrola(raport, "brak_wariantu_awaryjnego_w_trybie_top")["poprawna"] is False
+
+
+def test_prog_nie_ma_kontroli_trybu_top():
+    pokolenia, agenci, dylematy = _tabele()
+    raport = sprawdz_przebieg(_konfiguracja(), pokolenia, agenci, dylematy)
+    assert all(r["kontrola"] != "brak_wariantu_awaryjnego_w_trybie_top" for r in raport)
+
+
 def test_sprawdz_przebieg_wykrywa_niezgodne_D():
     """Kontrola wykrywa naruszenie równania S + K + N_o = D."""
     pokolenia, agenci, dylematy = _tabele()

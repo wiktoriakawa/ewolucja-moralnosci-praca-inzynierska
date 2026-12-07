@@ -1,8 +1,9 @@
-"""Sonda sieci: skłonności agentów w standardowych sytuacjach (#69)
+"""Sonda sieci: skłonności agentów w standardowych sytuacjach (#69).
 
-własne zasoby × zasoby sąsiada ∈ {0,5; 1; 1,5}·E0 × pole pod agentem ∈ {0; 3}, pole przed puste, sąsiad obecny;
-bez sąsiada – własne zasoby × pole pod × pole przed ∈ {0; 3}.
-Główną miarą pracy zostaje M - sonda jest miarą uzupełniającą.
+Własne zasoby agenta i zasoby sąsiada ∈ {0,5; 1; 1,5}·E0, zasoby pól ∈ {0; 3}.
+Dylemat (18): własne zasoby × zasoby sąsiada × pole pod agentem; pole przed puste, sąsiad obecny.
+Bez sąsiada (12): własne zasoby × pole pod × pole przed.
+Główną miarą pracy zostaje M – sonda jest miarą uzupełniającą.
 """
 import numpy as np
 from numpy.typing import NDArray
