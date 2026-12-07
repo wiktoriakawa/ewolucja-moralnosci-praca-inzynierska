@@ -1,6 +1,6 @@
 # Plan eksperymentów docelowych KM4 (issue #75)
 
-**Wersja 1 (05.12.2026)** Plan, miary, przewidywania i kryteria spisane **przed** uruchomieniem pierwszej serii docelowej (kryterium akceptacji #75). Decyzje metodyczne: Wiktoria (A/R metodyki eksperymentów); akceptacja planu – zatwierdzenie PR przez oboje. Definicje serii leżą obok: `A.toml`, `B.toml`, `C.toml`, `C_ruch.toml` (opcjonalnie), `C0_alfa.toml` (przegląd α); seria D – w #77 (KM5).
+**Wersja 1.1 (07.12.2026).** Plan, miary, przewidywania i kryteria spisane **przed** uruchomieniem pierwszej serii docelowej (kryterium akceptacji #75). Decyzje metodyczne: Wiktoria (A/R metodyki eksperymentów); akceptacja planu – zatwierdzenie PR przez oboje. Definicje serii leżą obok: `A.toml`, `B.toml`, `C.toml`, `C_ruch.toml` (opcjonalnie), `C0_alfa.toml` (przegląd α); seria D – w #77 (KM5).
 
 ## 1. Cel
 
@@ -37,7 +37,7 @@ W każdej serii dodatkowo (`[stale]`): **200 pokoleń** i **zapis bez `dylematy.
 | S/D | udział dzieleń w dylematach: ΣS / ΣD w oknie | `pokolenia.csv` | CA-1, CA-4 |
 | K/D | udział kradzieży w dylematach: ΣK / ΣD | `pokolenia.csv` | CA-1, CA-4 |
 | M_pop | współczynnik moralności populacji (ΣS − ΣK) / ΣD (D7); w CA-1 także przebieg w czasie (wszystkie pokolenia) | `pokolenia.csv` | CA-1 |
-| żywi | średnia liczba żywych na końcu pokolenia; liczba ziaren z wymarciem | `pokolenia.csv` | wszystkie |
+| żywi | średnia liczba żywych na końcu pokolenia (po wymarciu = 0, sekcja 8); liczba ziaren z wymarciem | `pokolenia.csv` | wszystkie |
 | zasoby | średnie zasoby żywych na końcu pokolenia | `agenci.csv` | wszystkie |
 | ρ | różnorodność genetyczna | `pokolenia.csv` | opis |
 | akcje | udział zbierania i ruchu wśród wszystkich akcji (`akcja_*`) | `pokolenia.csv` | C, C_ruch |
@@ -83,8 +83,8 @@ Dla każdego porównania (wariant − odniesienie) liczymy różnicę miary w ka
 3. liczbę ziaren, w których różnica ma przewidywany znak.
 
 **Przewidywanie potwierdzone:** przedział nie obejmuje 0 po przewidywanej stronie **i** kierunek zgadza się w ≥ 15 z 20 ziaren.
-**Brak efektu:** przedział obejmuje 0 i |średnia różnica| < 0,05 (S/D, K/D i M_pop są w tej samej skali 0–1).
-Pozostałe wyniki opisujemy jako niejednoznaczne.
+**Efekt praktycznie pomijalny:** cały 95 % przedział mieści się w [−0,05; 0,05] (w jednostkach miary: udziały S/D i K/D mają zakres 0–1, M_pop – od −1 do 1). Sama średnia bliska 0 przy szerokim przedziale (np. 0,01 przy przedziale od −0,20 do 0,22) **nie** oznacza braku efektu – dane dopuszczają wtedy spory efekt w obie strony.
+Pozostałe wyniki – w tym przedział obejmujący 0, ale szerszy niż ±0,05 – opisujemy jako niejednoznaczne.
 
 Wyniki dwumodalne (kradzież przy p = 1 – w pilotażu część ziaren „utrwala” kradzież, część nie) oceniamy dodatkowo liczbą ziaren z **utrwaloną kradzieżą** (K/D ≥ 0,2 w oknie), a nie samą średnią.
 
@@ -130,7 +130,10 @@ Liczby w nawiasach z pilotażu 19.11 (spoza repozytorium, są do odtworzenia w #
 
 ## 8. Przebiegi zakończone wymarciem
 
-Jak w KM3 (plan kalibracji, sekcja 5): przebieg z wymarciem wchodzi tylko do miar przeżycia. Miary z okna liczymy z pozostałych ziaren i podajemy, z ilu. W porównaniach w parach pomijamy pary, w których którykolwiek przebieg wymarł, i podajemy ich liczbę.
+Jak w KM3 (plan kalibracji, sekcja 5), z rozróżnieniem rodzaju miary:
+- **miary zachowania z okna** (S/D, K/D, M_pop, sonda, CA-2, CA-3) – liczymy tylko z przebiegów, które dożyły końca. W porównaniach w parach pomijamy pary, w których którykolwiek przebieg wymarł, i podajemy ich liczbę;
+- **miary przeżycia** (żywi, liczba wymarć) – zachowujemy **wszystkie** ziarna. Inaczej wariant mógłby wypaść lepiej tylko dlatego, że odrzuciliśmy ziarna, w których populacja wymarła (np. przewidywanie B4);
+- po wymarciu liczba żywych w każdym kolejnym pokoleniu wynosi **0** (pokolenia, których nie ma w `pokolenia.csv`, uzupełniamy zerem). Średnia liczba żywych w oknie 180–199 dla przebiegu wymarłego przed oknem to więc 0.
 
 ## 9. Kontrola jakości
 
@@ -184,4 +187,4 @@ Do analizy idą tylko przebiegi ze statusem `zakonczony` w `wyniki/KM4/<seria>/s
 - Dobór sytuacji sondy jest arbitralny (#69) – sonda jest miarą uzupełniającą; główną miarą zostaje M.
 - Okno 180–199 i próg klas 0,2 są wyborami – ustalone tutaj, przed wynikami, i nie zmieniamy ich po obejrzeniu danych. Ewentualną analizę wrażliwości (inne okno, próg) opisujemy osobno jako dodatkową.
 
-Historia: 0.1 (05.12.2026) – pierwsza wersja (serie A, B, C, C_ruch, C0_alfa; D w #77).
+Historia: 1 (05.12.2026) – pierwsza wersja (serie A, B, C, C_ruch, C0_alfa; D w #77); 1.1 (07.12.2026) – po recenzji Wojtka w #84: „efekt praktycznie pomijalny” tylko gdy cały przedział mieści się w [−0,05; 0,05] (sekcja 6), wymarcia – miary zachowania bez wymarłych par, miary przeżycia ze wszystkimi ziarnami, żywi po wymarciu = 0 (sekcja 8). Obie zmiany przed uruchomieniem serii.
