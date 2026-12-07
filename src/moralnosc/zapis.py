@@ -139,12 +139,6 @@ def zapisz_pokolenie(
     wiersz_pokolenia.update(
         {f"akcja_{akcja}": int(licznik) for akcja, licznik in enumerate(pomiar.akcje_licznik)}
     )
-    _dopisz_wiersze(
-        katalog / "pokolenia.csv",
-        KOLUMNY_POKOLENIA,
-        [wiersz_pokolenia],
-    )
-
     wiersze_agentow = [
         {
             "pokolenie": stan.pokolenie,
@@ -184,6 +178,13 @@ def zapisz_pokolenie(
             pomiar.zdarzenia,
         )
 
+    # Pełny wiersz podsumowania potwierdza, że szczegóły już zapisano.
+    _dopisz_wiersze(
+        katalog / "pokolenia.csv",
+        KOLUMNY_POKOLENIA,
+        [wiersz_pokolenia],
+    )
+
 
 def przygotuj_zapis(cfg: dict) -> ObslugaPokolenia:
     """Przygotowuje katalog wyników i zwraca callback zapisu pokoleń.
@@ -203,10 +204,14 @@ def przygotuj_zapis(cfg: dict) -> ObslugaPokolenia:
         )
     katalog.mkdir(parents=True, exist_ok=True)
     zapisz_konfiguracje(cfg, katalog)
-    _utworz_csv(katalog / "pokolenia.csv", KOLUMNY_POKOLENIA)
-    _utworz_csv(katalog / "agenci.csv", KOLUMNY_AGENCI)
+    pliki_csv = [
+        (katalog / "pokolenia.csv", KOLUMNY_POKOLENIA),
+        (katalog / "agenci.csv", KOLUMNY_AGENCI),
+    ]
     if zapisuj_dylematy:
-        _utworz_csv(sciezka_dylematow, KOLUMNY_DYLEMATY)
+        pliki_csv.append((sciezka_dylematow, KOLUMNY_DYLEMATY))
+    for sciezka, kolumny in pliki_csv:
+        _utworz_csv(sciezka, kolumny)
 
     # Ta funkcja jest konkretnym callbackiem `po_pokoleniu`. Jako domknięcie
     # pamięta `katalog`, więc pętla przekazuje jej tylko dane właśnie
@@ -217,14 +222,23 @@ def przygotuj_zapis(cfg: dict) -> ObslugaPokolenia:
         maska_rodzicow: NDArray[np.bool_],
         awaryjny: bool,
     ) -> None:
-        zapisz_pokolenie(
-            stan,
-            pomiar,
-            maska_rodzicow,
-            awaryjny,
-            katalog=katalog,
-            zapisuj_dylematy=zapisuj_dylematy,
-        )
+        rozmiary_przed_zapisem = {
+            sciezka: sciezka.stat().st_size for sciezka, _ in pliki_csv
+        }
+        try:
+            zapisz_pokolenie(
+                stan,
+                pomiar,
+                maska_rodzicow,
+                awaryjny,
+                katalog=katalog,
+                zapisuj_dylematy=zapisuj_dylematy,
+            )
+        except KeyboardInterrupt:
+            for sciezka, rozmiar in rozmiary_przed_zapisem.items():
+                with sciezka.open("r+b") as plik:
+                    plik.truncate(rozmiar)
+            raise
 
     # Zwracamy funkcję bez jej wywoływania. Uruchomi ją `uruchom_przebieg`
     # osobno po każdym pokoleniu.
