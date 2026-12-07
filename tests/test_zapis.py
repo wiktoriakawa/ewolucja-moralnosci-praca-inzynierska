@@ -6,10 +6,11 @@ import json
 import platform
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from moralnosc import zapis
-from moralnosc.pomiar import PRZYCZYNA_KONIEC_POKOLENIA, pusty_pomiar
+from moralnosc.pomiar import KOLUMNY_DYLEMATY, PRZYCZYNA_KONIEC_POKOLENIA, pusty_pomiar
 from moralnosc.stan import PUSTE, pusty_stan
 
 
@@ -96,6 +97,17 @@ def test_zapisz_konfiguracje_zapisuje_cfg_i_metadane(tmp_path, monkeypatch):
     datetime.fromisoformat(dane["metadane"]["data_uruchomienia"])
 
 
+def test_zapis_konfiguracji_dziala_bez_git(tmp_path, monkeypatch):
+    def brak_git(*args, **kwargs):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(zapis.subprocess, "run", brak_git)
+    sciezka = zapis.zapisz_konfiguracje(_cfg(tmp_path), tmp_path)
+
+    with sciezka.open(encoding="utf-8") as plik:
+        assert json.load(plik)["metadane"]["commit"] == "nieznany"
+
+
 def test_callback_zapisuje_poprawne_dane_pokolenia(tmp_path):
     """Callback zapisuje agregaty, agentów i zdarzenia do właściwych CSV."""
     cfg = _cfg(tmp_path)
@@ -153,12 +165,33 @@ def test_callback_dopisuje_pokolenia_bez_powtarzania_naglowka(tmp_path):
     stan, pomiar = _stan_i_pomiar()
     callback = zapis.przygotuj_zapis(cfg)
 
+    schematy = {
+        "pokolenia.csv": (zapis.KOLUMNY_POKOLENIA, "zakwalifikowani", "przezywalnosc", "awaryjny"),
+        "agenci.csv": (zapis.KOLUMNY_AGENCI, "id", "zasoby_koniec", "kwalifikacja"),
+        "dylematy.csv": (KOLUMNY_DYLEMATY, "akcja", "kwota", None),
+    }
+    for plik, (kolumny, *_) in schematy.items():
+        with (tmp_path / plik).open(encoding="utf-8", newline="") as strumien:
+            assert list(csv.reader(strumien)) == [list(kolumny)]
+
     callback(stan, pomiar, np.array([True, False]), False)
+    po_pierwszym = {plik: (tmp_path / plik).read_bytes() for plik in schematy}
+    assert all(len(_wczytaj_csv(tmp_path / plik)) > 0 for plik in schematy)
     stan.pokolenie = 1
     stan.ids[:] = [30, 40]
     stan.rodzic[:] = [10, 20]
     pomiar.zdarzenia[0]["pokolenie"] = 1
     callback(stan, pomiar, np.array([True, True]), True)
+
+    for plik, (kolumny, calkowita, rzeczywista, logiczna) in schematy.items():
+        sciezka = tmp_path / plik
+        assert sciezka.read_bytes().startswith(po_pierwszym[plik])
+        dane = pd.read_csv(sciezka)
+        assert tuple(dane.columns) == kolumny
+        assert pd.api.types.is_integer_dtype(dane[calkowita])
+        assert pd.api.types.is_float_dtype(dane[rzeczywista])
+        if logiczna is not None:
+            assert pd.api.types.is_bool_dtype(dane[logiczna])
 
     pokolenia = _wczytaj_csv(tmp_path / "pokolenia.csv")
     agenci = _wczytaj_csv(tmp_path / "agenci.csv")

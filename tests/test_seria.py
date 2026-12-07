@@ -392,3 +392,43 @@ nazwa = "bledny"
 
     with pytest.raises(seria.BladSerii, match=r"przebieg\.ziarno.*automatycznie"):
         seria.wczytaj_serie(definicja_toml)
+
+
+@pytest.mark.parametrize(
+    ("fragment", "zamiana", "komunikat"),
+    [
+        ("[seria]", "[", "niepoprawna składnia"),
+        ("[seria]", "[obca]", "nieznana sekcja"),
+        ('nazwa = "test"', 'nazwa = "../test"', r"seria\.nazwa"),
+        ('nazwa = "test"', "nazwa = 5", r"seria\.nazwa"),
+        ("katalog = ", "litera = ", r"seria\.litera"),
+        ("ziarna = [11, 12]", "ziarna = []", "niepustą listą"),
+        ("ziarna = [11, 12]", "ziarna = [11, -1]", "całkowitymi"),
+        ("ziarna = [11, 12]", "ziarna = [11, 11]", "nie mogą się powtarzać"),
+        ("[stale]", "[stale]\n\"skala\" = 1.0", r"sekcja\.pole"),
+        ('nazwa = "wysoka"', 'nazwa = "niska"', "nazwy wariantów nie mogą"),
+    ],
+)
+def test_wczytaj_serie_odrzuca_nieprawidlowa_definicje(tmp_path, fragment, zamiana, komunikat):
+    plik = tmp_path / "seria.toml"
+    _zapisz_definicje(plik, tmp_path / "bazowa.toml", tmp_path / "wyniki")
+    tresc = plik.read_text(encoding="utf-8")
+    assert fragment in tresc
+    plik.write_text(tresc.replace(fragment, zamiana, 1), encoding="utf-8")
+
+    with pytest.raises(seria.BladSerii, match=komunikat):
+        seria.wczytaj_serie(plik)
+
+
+def test_zbuduj_konfiguracje_odrzuca_literowke_w_wariancie(tmp_path):
+    bazowa = tmp_path / "bazowa.toml"
+    plik = tmp_path / "seria.toml"
+    _zapisz_bazowa(bazowa)
+    _zapisz_definicje(plik, bazowa, tmp_path / "wyniki")
+    tresc = plik.read_text(encoding="utf-8")
+    plik.write_text(tresc.replace("obserwacje.skala", "obserwacje.sklala"), encoding="utf-8")
+    definicja = seria.wczytaj_serie(plik)
+    plan = seria.rozwin_serie(definicja)[0]
+
+    with pytest.raises(seria.BladSerii, match=r"warianty\.niska\.obserwacje\.sklala"):
+        seria.zbuduj_konfiguracje(definicja, plan, seria.wczytaj_konfiguracje(bazowa))

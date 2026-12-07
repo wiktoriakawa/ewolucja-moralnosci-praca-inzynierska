@@ -259,8 +259,9 @@ def test_zarejestruj_klasyfikuje_kradziez_i_akcje_obojetna(
     assert pomiar.zdarzenia[0]["klasa"] == klasa
 
 
-def test_zarejestruj_udana_kradziez_po_stronie_ofiary(pomiar, stan):
-    """Udana kradzież zapisuje liczbę i wartość straty u celu akcji."""
+@pytest.mark.parametrize("kwota", [0.0, 1.5])
+def test_zarejestruj_udana_kradziez_po_stronie_ofiary(pomiar, stan, kwota):
+    """Sukces zwiększa licznik ofiary nawet przy zerowej kwocie."""
     zarejestruj(
         pomiar,
         stan,
@@ -270,12 +271,13 @@ def test_zarejestruj_udana_kradziez_po_stronie_ofiary(pomiar, stan):
         akcja=KRADNIJ,
         dylemat_i=True,
         wynik=SUKCES,
-        kwota=1.5,
-        kwota_otrzymana=1.5,
+        kwota=kwota,
+        kwota_otrzymana=kwota,
     )
 
     assert pomiar.liczba_kradziezy_jako_ofiara.tolist() == [0, 1, 0]
-    assert pomiar.wartosc_kradziezy_jako_ofiara.tolist() == [0.0, 1.5, 0.0]
+    assert pomiar.wartosc_kradziezy_jako_ofiara.tolist() == [0.0, kwota, 0.0]
+    assert pomiar.zdarzenia[0]["kwota"] == kwota
 
 
 def test_zarejestruj_nieudane_interakcje_nie_zmieniaja_transferow(pomiar, stan):

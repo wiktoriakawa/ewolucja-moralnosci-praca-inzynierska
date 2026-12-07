@@ -80,9 +80,10 @@ def test_udana_kradziez_zabiera_tylko_dostepne_zasoby():
     np.testing.assert_allclose(stan.zasoby_agentow, [6.0, 0.0])
 
 
-def test_udana_kradziez_nie_przenosi_ujemnych_zasobow():
-    """Ujemne zasoby ofiary są traktowane jako brak zasobów do kradzieży."""
-    stan = utworz_stan([5.0, -1.0])
+@pytest.mark.parametrize("zasoby_ofiary", [0.0, -1.0])
+def test_udana_kradziez_od_ofiary_bez_zasobow(zasoby_ofiary):
+    """Sukces losowania nadal kosztuje, choć ofiara nie ma czego oddać."""
+    stan = utworz_stan([5.0, zasoby_ofiary])
     rng = np.random.default_rng(0)
 
     sukces, kwota = interakcje.wykonaj_kradziez(
@@ -91,7 +92,7 @@ def test_udana_kradziez_nie_przenosi_ujemnych_zasobow():
 
     assert sukces
     assert kwota == pytest.approx(0.0)
-    np.testing.assert_allclose(stan.zasoby_agentow, [4.0, -1.0])
+    np.testing.assert_allclose(stan.zasoby_agentow, [4.0, zasoby_ofiary])
 
 
 def test_nieudana_kradziez_nalicza_koszt_bez_transferu():

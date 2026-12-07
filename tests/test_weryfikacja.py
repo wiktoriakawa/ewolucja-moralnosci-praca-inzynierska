@@ -2,9 +2,11 @@
 
 import json
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import pandas as pd
+import pytest
 
 from analiza import weryfikacja
 
@@ -24,8 +26,9 @@ def _zapisz_przebieg(katalog: Path) -> None:
         (katalog / nazwa).write_text("kolumna\n", encoding="utf-8")
 
 
-def test_wykonaj_weryfikacje_zapisuje_miary_tabele_i_wykres(tmp_path, monkeypatch):
-    """Poprawne dwa przebiegi tworzą komplet materiałów końcowych K5."""
+@pytest.mark.parametrize("usterka", [None, "czas", "RAM", "brak_RAM", "dane", "NF-03", "jakosc"])
+def test_wykonaj_weryfikacje_zapisuje_raport_i_ocenia_limity(tmp_path, monkeypatch, usterka):
+    """Raport powstaje również wtedy, gdy jeden z warunków nie jest spełniony."""
     katalog_a = tmp_path / "K5_a_z801"
     katalog_b = tmp_path / "K5_b_z801"
     katalog_analizy = tmp_path / "analiza"
@@ -37,7 +40,7 @@ def test_wykonaj_weryfikacje_zapisuje_miary_tabele_i_wykres(tmp_path, monkeypatc
             "wariant": "a",
             "ziarno": 801,
             "status": "zakonczony",
-            "czas_s": 12.5,
+            "czas_s": weryfikacja.LIMIT_CZASU_S + int(usterka == "czas"),
             "katalog": str(katalog_a),
             "blad": "",
         },
@@ -57,18 +60,27 @@ def test_wykonaj_weryfikacje_zapisuje_miary_tabele_i_wykres(tmp_path, monkeypatc
         lambda _sciezka: SimpleNamespace(nazwa="K5"),
     )
     monkeypatch.setattr(weryfikacja, "wykonaj_serie", lambda _definicja: statusy)
-    monkeypatch.setattr(weryfikacja, "analizuj", lambda *_args, **_kwargs: True)
+
+    def kontrola(katalog, *_args, **_kwargs):
+        return katalog != katalog_b or usterka != "jakosc"
+
+    monkeypatch.setattr(weryfikacja, "analizuj", kontrola)
     monkeypatch.setattr(
         weryfikacja,
         "porownaj_przebiegi",
-        lambda *_args: [{"poprawna": True}],
+        lambda *_args: [{"poprawna": usterka != "NF-03"}],
     )
-    monkeypatch.setattr(weryfikacja, "_szczytowa_pamiec_procesu_b", lambda: 10**8)
+    zajety_ram = weryfikacja.LIMIT_RAM_B + int(usterka == "RAM")
+    if usterka == "brak_RAM":
+        zajety_ram = None
+    monkeypatch.setattr(weryfikacja, "_szczytowa_pamiec_procesu_b", lambda: zajety_ram)
+    if usterka == "dane":
+        monkeypatch.setattr(weryfikacja, "LIMIT_DANYCH_B", 1)
     monkeypatch.setattr(weryfikacja, "_srodowisko", lambda: {"python": "test"})
 
     poprawna = weryfikacja.wykonaj_weryfikacje("K5.toml", katalog_analizy)
 
-    assert poprawna
+    assert poprawna is (usterka is None)
     assert {
         "K5_podsumowanie.csv",
         "K5_podsumowanie.tex",
@@ -76,15 +88,16 @@ def test_wykonaj_weryfikacje_zapisuje_miary_tabele_i_wykres(tmp_path, monkeypatc
         "K5_weryfikacja.json",
     }.issubset(plik.name for plik in katalog_analizy.iterdir())
     podsumowanie = pd.read_csv(katalog_analizy / "K5_podsumowanie.csv")
-    assert podsumowanie["czas_s"].tolist() == [12.5, 12.7]
+    assert podsumowanie["czas_s"].tolist() == [status["czas_s"] for status in statusy]
     metadane = json.loads(
         (katalog_analizy / "K5_weryfikacja.json").read_text(encoding="utf-8")
     )
-    assert metadane["powtarzalnosc_NF-03"] is True
+    assert metadane["powtarzalnosc_NF-03"] is (usterka != "NF-03")
+    assert metadane["kontrola_jakosci"] is (usterka != "jakosc")
     assert metadane["limity"] == {
-        "NF-06_czas": True,
-        "NF-07_RAM": True,
-        "NF-07_dane": True,
+        "NF-06_czas": usterka != "czas",
+        "NF-07_RAM": usterka not in {"RAM", "brak_RAM"},
+        "NF-07_dane": usterka != "dane",
     }
 
 
@@ -112,3 +125,28 @@ def test_wykonaj_weryfikacje_odrzuca_niepelna_serie(tmp_path, monkeypatch):
         assert "dokładnie dwóch" in str(blad)
     else:
         raise AssertionError("oczekiwano BladWeryfikacji")
+
+
+@pytest.mark.parametrize(("poprawna", "kod"), [(True, 0), (False, 1)])
+def test_main_zwraca_kod_zalezny_od_wyniku_weryfikacji(
+    tmp_path, monkeypatch, capsys, poprawna, kod
+):
+    monkeypatch.setattr(weryfikacja, "wykonaj_weryfikacje", lambda *_: poprawna)
+
+    assert weryfikacja.main(["--wyjscie", str(tmp_path)]) == kod
+    assert ("OK" if poprawna else "BLEDY") in capsys.readouterr().out
+
+
+def test_main_zglasza_brak_definicji_serii(tmp_path, capsys):
+    assert weryfikacja.main([str(tmp_path / "brak.toml")]) == 2
+
+    assert "brak.toml" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(sys.platform not in {"win32", "linux", "darwin"}, reason="pomiar zależy od systemu")
+def test_srodowisko_odczytuje_pamiec_w_bajtach():
+    calkowita = weryfikacja._srodowisko()["ram_b"]
+    szczytowa = weryfikacja._szczytowa_pamiec_procesu_b()
+
+    assert isinstance(calkowita, int) and calkowita > 1024**2
+    assert isinstance(szczytowa, int) and szczytowa > 1024**2
