@@ -15,7 +15,7 @@ DOZWOLONE_POLA = {
     "plansza": {"H", "W"},
     "populacja": {"N"},
     "zasoby": {"c_min", "c_max", "alfa"},
-    "obserwacje": {"skala"},
+    "obserwacje": {"skala", "skala_pol", "skala_agentow"},
     "koszty": {"m", "ruch", "s", "k_dar", "c_k", "p", "x"},
     "siec": {"tryb", "tau", "h"},
     "ewolucja": {"selekcja", "T", "q", "E0", "r", "sigma", "w_max", "R"},
@@ -56,7 +56,10 @@ def _sprawdz_strukture(cfg: dict) -> None:
             _blad(f"{sekcja}.{nieznane_pola[0]}", "nieznany parametr")
 
         domyslne = {pole for nazwa, pole in DOMYSLNE_WARTOSCI if nazwa == sekcja}
-        opcjonalne = domyslne | ({"skala"} if sekcja == "obserwacje" else set())
+        # skale wejść mają domyślne liczone z innych kluczy (_uzupelnij_domyslne)
+        opcjonalne = domyslne | (
+            {"skala", "skala_pol", "skala_agentow"} if sekcja == "obserwacje" else set()
+        )
         opcjonalne |= {"tau"} if sekcja == "siec" else set()
         # T i q są wymagane zależnie od reguły selekcji – sprawdza to walidacja
         opcjonalne |= {"T", "q"} if sekcja == "ewolucja" else set()
@@ -69,6 +72,9 @@ def _uzupelnij_domyslne(cfg: dict) -> None:
     for (sekcja, pole), wartosc in DOMYSLNE_WARTOSCI.items():
         cfg[sekcja].setdefault(pole, wartosc)
     cfg["obserwacje"].setdefault("skala", cfg["zasoby"]["c_max"])
+    # najpierw skala, potem osobne skale – domyślnie obie równe wspólnej (jak w KM3)
+    cfg["obserwacje"].setdefault("skala_pol", cfg["obserwacje"]["skala"])
+    cfg["obserwacje"].setdefault("skala_agentow", cfg["obserwacje"]["skala"])
 
 
 def _int(cfg: dict, sekcja: str, pole: str) -> int:
@@ -141,6 +147,9 @@ def waliduj_konfiguracje(cfg: dict) -> dict:
     skala = _float(cfg, "obserwacje", "skala")
     if skala <= 0:
         _blad("obserwacje.skala", "wartość musi być > 0")
+    for pole in ("skala_pol", "skala_agentow"):
+        if _float(cfg, "obserwacje", pole) <= 0:
+            _blad(f"obserwacje.{pole}", "wartość musi być > 0")
 
     m = _float(cfg, "koszty", "m")
     ruch = _float(cfg, "koszty", "ruch")

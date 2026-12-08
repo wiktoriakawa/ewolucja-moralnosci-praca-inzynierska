@@ -148,6 +148,20 @@ Klucz `ewolucja.selekcja` wybiera regułę kwalifikacji do rozrodu:
 Przy `"top"` kolumna `kwalifikacja` w `agenci.csv` oznacza „w górnych
 `q · N`”. Kontrola jakości sprawdza obie reguły.
 
+### Skale wejść sieci
+
+Zasoby na wejściach sieci są dzielone przez skale z sekcji `[obserwacje]`:
+
+- `skala_pol` – zasoby pola pod agentem i pola przed nim;
+- `skala_agentow` – własne zasoby agenta i zasoby sąsiada.
+
+Obie są opcjonalne i domyślnie równe `obserwacje.skala` (a ta domyślnie
+`zasoby.c_max`), więc starsze konfiguracje działają jak dawniej. Gdy obie
+są podane, `skala` służy tylko jako ich wartość domyślna. Przy wspólnej
+skali 50 zasoby pola dawały wejście najwyżej 0,1, a własne zasoby około 1;
+w konfiguracji KM4 używamy `skala_pol = 5.0` (c_max) i
+`skala_agentow = 50.0` (E0). Obecność sąsiada pozostaje wejściem 0/1.
+
 ## Uruchamianie serii
 
 Definicja serii łączy konfigurację bazową, wspólne wartości, warianty oraz
