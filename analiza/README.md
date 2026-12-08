@@ -239,3 +239,49 @@ Skrypt kolejno:
 Surowe wyniki trafiają do `wyniki/K5`, a podsumowanie domyślnie do
 `wyniki/analiza/K5`. Najważniejsze miary i wyniki wymagań niefunkcjonalnych
 znajdują się w pliku `K5_weryfikacja.json`.
+
+## Eksperymenty wstępne KM4
+
+Z katalogu głównego repozytorium uruchom cztery serie na ziarnach 901–916.
+Każda zapisuje do osobnego katalogu, więc polecenia można uruchomić
+w osobnych terminalach.
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m moralnosc seria konfiguracje/km4/E2.toml
+python -m moralnosc seria konfiguracje/km4/E3.toml
+python -m moralnosc seria konfiguracje/km4/E4.toml
+python -m moralnosc seria konfiguracje/km4/wrazliwosc.toml
+python -m analiza.eksperymenty_wstepne
+```
+
+Wyniki przebiegów trafiają do `wyniki/KM4`. Analiza wymaga zakończenia
+wszystkich zaplanowanych przebiegów i zapisuje raport w
+`wyniki/analiza/KM4-wstepne`. Przy błędach kończy się ze statusem 1
+i zapisuje szczegóły w `kontrola_jakosci.csv`. Tabele LaTeX wymagają
+pakietu `booktabs`.
+
+| Plik | Zawartość |
+|---|---|
+| `miary_ziaren.csv` | Wynik każdego ziarna w każdym wariancie. |
+| `srednie_wariantow.csv` | Średnie po ziarnach oraz liczba ziaren z utrwalonym dzieleniem lub kradzieżą. |
+| `roznice_par.csv` | Różnica wariant minus odniesienie, 95% przedział, liczba par i liczba różnic o każdym znaku. |
+| `metadane.json` | Okna, konfiguracje wariantów i identyfikatory commitów z wyników każdego ziarna. |
+| `*_srednie.tex`, `*_roznice.tex`, `*_efekty.pdf` | Tabele i wykresy do dokumentu KM4. |
+
+E2 używa pokoleń 30–39, a E3, E4 i wrażliwość pokoleń 70–79. Pary
+dobieramy po ziarnie i losujemy 10 000 prób bootstrap ze zwracaniem
+z różnic w parach (ziarno bootstrapu 0). Średnie różnice i przedziały są
+w jednostkach miary, więc różnica udziału 0,10 oznacza 10 p.p. Zgodność
+kierunku to liczba par o znaku zgodnym ze średnią różnicą.
+
+Udziały intencji S/D, K/D i współczynnik M liczymy z sum w oknie każdego ziarna.
+Utrwalenie to odpowiedni udział równy co najmniej 0,2. Średnie zasoby
+liczymy wśród agentów żywych na końcu pokolenia. W miarach przeżycia
+zostają wszystkie ziarna, z zerem żywych w pokoleniach po wymarciu.
+Miary zachowania korzystają z ziaren, które dożyły końca. Przy braku
+dylematów S/D, K/D i M pozostają nieokreślone.
+
+Porównanie z pilotażem z 19 listopada używa wariantów z #70.
+Wyniki wrażliwości z tej analizy są podstawą do osobnego porównania
+z archiwalnym podsumowaniem ablacji z 25 listopada.

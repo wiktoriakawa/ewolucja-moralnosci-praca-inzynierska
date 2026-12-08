@@ -28,14 +28,20 @@ def test_referencyjna_km4_zmienia_tylko_ustalone_parametry():
 @pytest.mark.parametrize(
     "nazwa,pokolenia,warianty",
     [
-        ("E2", 40, {(2.0, 50.0, 0.5, 1.0, 2), (2.0, 5.0, 0.5, 1.0, 2)}),
+        ("E2", 40, {
+            (2.0, 50.0, 0.5, 1.0, 2, "prog"), (2.0, 50.0, 0.5, 1.0, 2, "top"),
+            (2.0, 5.0, 0.5, 1.0, 2, "top"), (0.5, 5.0, 0.5, 1.0, 2, "top"),
+        }),
         ("E3", 80, {
-            (0.5, 5.0, 0.0, 1.0, 2), (0.5, 5.0, 0.5, 1.0, 2), (0.5, 5.0, 1.0, 1.0, 2),
-            (2.0, 5.0, 0.0, 1.0, 2), (2.0, 5.0, 1.0, 1.0, 2),
+            (0.5, 5.0, 0.0, 1.0, 2, "top"), (0.5, 5.0, 0.5, 1.0, 2, "top"),
+            (0.5, 5.0, 1.0, 1.0, 2, "top"), (2.0, 5.0, 0.0, 1.0, 2, "top"),
+            (2.0, 5.0, 1.0, 1.0, 2, "top"),
         }),
         ("E4", 80, {
-            (0.5, 5.0, 0.5, 2.0, 2), (0.5, 5.0, 0.5, 4.0, 2), (0.5, 5.0, 0.5, 8.0, 2),
-            (0.5, 5.0, 0.5, 1.0, 63), (0.5, 5.0, 0.5, 8.0, 63), (2.0, 5.0, 0.5, 8.0, 2),
+            (0.5, 5.0, 0.5, 1.0, 2, "top"), (0.5, 5.0, 0.5, 2.0, 2, "top"),
+            (0.5, 5.0, 0.5, 4.0, 2, "top"), (0.5, 5.0, 0.5, 8.0, 2, "top"),
+            (0.5, 5.0, 0.5, 1.0, 63, "top"), (0.5, 5.0, 0.5, 8.0, 63, "top"),
+            (2.0, 5.0, 0.5, 8.0, 2, "top"),
         }),
     ],
 )
@@ -54,14 +60,34 @@ def test_plan_pilotazu_km4(nazwa, pokolenia, warianty):
             cfg = seria.zbuduj_konfiguracje(definicja, plan, bazowa)
         assert cfg["przebieg"]["pokolenia"] == pokolenia
         assert cfg["zapis"]["dylematy"] is False
-        assert cfg["ewolucja"]["selekcja"] == "top" and cfg["ewolucja"]["q"] == 0.3
+        assert cfg["ewolucja"]["q"] == 0.3
         assert cfg["obserwacje"]["skala_agentow"] == 50.0
         rzeczywiste.add((
             cfg["siec"]["tau"], cfg["obserwacje"]["skala_pol"], cfg["koszty"]["p"],
-            cfg["koszty"]["k_dar"], cfg["ewolucja"]["R"], cfg["przebieg"]["ziarno"],
+            cfg["koszty"]["k_dar"], cfg["ewolucja"]["R"], cfg["ewolucja"]["selekcja"],
+            cfg["przebieg"]["ziarno"],
         ))
 
     assert rzeczywiste == {(*wariant, ziarno) for wariant in warianty for ziarno in range(901, 917)}
+
+
+def test_warianty_wrazliwosci_km4():
+    definicja = seria.wczytaj_serie(KATALOG_REPO / "konfiguracje/km4/wrazliwosc.toml")
+    bazowa = seria.wczytaj_baze(KATALOG_REPO / definicja.bazowa)
+    plany = seria.rozwin_serie(definicja)
+    oczekiwane = {
+        "tau1": (1.0, 0.4, 1.0, 0.5), "k8_tau1": (1.0, 0.4, 8.0, 0.5),
+        "p1_tau1": (1.0, 0.4, 1.0, 1.0), "sigma02": (0.5, 0.2, 1.0, 0.5),
+    }
+    assert len(plany) == 64
+    assert set(definicja.ziarna) == set(range(901, 917))
+    for plan in plany:
+        cfg = seria.zbuduj_konfiguracje(definicja, plan, bazowa)
+        assert cfg["przebieg"]["pokolenia"] == 80
+        assert cfg["zapis"]["dylematy"] is False
+        assert (
+            cfg["siec"]["tau"], cfg["ewolucja"]["sigma"], cfg["koszty"]["k_dar"], cfg["koszty"]["p"]
+        ) == oczekiwane[plan.wariant.nazwa]
 
 
 @pytest.mark.parametrize(

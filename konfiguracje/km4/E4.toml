@@ -10,6 +10,11 @@ ziarna = [901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 
 "zapis.dylematy" = false
 
 [[warianty]]
+nazwa = "k1_R2"
+"koszty.k_dar" = 1.0
+"ewolucja.R" = 2
+
+[[warianty]]
 nazwa = "k2_R2"
 "koszty.k_dar" = 2.0
 "ewolucja.R" = 2
