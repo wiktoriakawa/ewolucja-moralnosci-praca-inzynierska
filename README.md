@@ -229,6 +229,18 @@ dla pull requestów do `main` i po każdym pushu do `main`. Workflow sprawdza
 projekt na Pythonie 3.12 oraz 3.14; można go też uruchomić ręcznie z zakładki
 **Actions** na GitHubie.
 
+### Pokrycie kodu testami
+
+Pomiar pokrycia wymaga dodatkowego pakietu `pytest-cov` (nie ma go w
+`requirements.txt`, bo nie jest potrzebny do uruchamiania symulacji):
+
+```bash
+python -m pip install pytest-cov
+PYTHONPATH=src python -m pytest -q --cov=moralnosc --cov-report=term-missing
+```
+
+Kolumna `Miss` wskazuje linie, których żaden test nie wykonał.
+
 ## Struktura repozytorium
 
 ```text
