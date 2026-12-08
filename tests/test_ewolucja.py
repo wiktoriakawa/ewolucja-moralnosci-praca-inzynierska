@@ -1,4 +1,6 @@
 """Testy ewolucja.py."""
+import copy
+
 import numpy as np
 import pytest
 
@@ -56,6 +58,19 @@ def test_mutuj_przy_r_zero_kopiuje_genom():
     np.testing.assert_array_equal(rodzice, kopia)       # wejście nietknięte
 
 
+def test_mutuj_przy_duzym_sigma_wagi_w_zakresie():
+    rng = np.random.default_rng(2)
+    rodzice = rng.uniform(-4.0, 4.0, size=(50, L))
+    kopia = rodzice.copy()
+
+    # r = 1 i σ = 100: prawie każda waga wypadłaby poza [−4, 4] bez przycięcia
+    potomkowie = ewolucja.mutuj(rodzice, r=1.0, sigma=100.0, w_max=4.0, rng=rng)
+
+    assert np.all(np.abs(potomkowie) <= 4.0)
+    assert np.mean(np.abs(potomkowie) == 4.0) > 0.9   # przycięcie naprawdę zadziałało
+    np.testing.assert_array_equal(rodzice, kopia)
+
+
 # --- kwalifikacja --------------------------------------------------------------------
 
 def test_kwalifikacja_prog_wlacznie_i_bez_martwych(stan):
@@ -73,6 +88,71 @@ def test_kwalifikacja_awaryjna_gdy_nikt_nie_osiaga_progu(stan):
     assert maska.tolist() == [True, True, True, False]
     assert awaryjny is True
     assert not np.shares_memory(maska, stan.zywy)
+
+
+# --- kwalifikacja_top ----------------------------------------------------------------
+
+def test_top_rodzicami_najbogatsi_zywi(stan):
+    # q = 0,5 → n = 2 → granica = 2. największa wśród żywych (5, 3, 2) = 3
+    maska, awaryjny = ewolucja.kwalifikacja_top(stan, q=0.5)
+
+    # A0 i A2 – tak; martwy A3 – nie, mimo najwięcej zasobów
+    assert maska.tolist() == [True, False, True, False]
+    assert awaryjny is False
+
+
+def test_top_remis_na_granicy_wchodza_wszyscy(stan):
+    stan.zasoby_agentow[2] = 5.0   # A2 ma tyle co A0
+
+    maska, _ = ewolucja.kwalifikacja_top(stan, q=0.25)   # n = 1, granica 5.0
+
+    # rodziców jest 2, czyli więcej niż n
+    assert maska.tolist() == [True, False, True, False]
+
+
+def test_top_n_liczone_od_N_a_nie_od_zywych(stan):
+    # n = round(0,75 · 4) = 3 (od 3 żywych byłoby round(2,25) = 2); żywych 3 ≤ n
+    maska, awaryjny = ewolucja.kwalifikacja_top(stan, q=0.75)
+
+    assert maska.tolist() == [True, True, True, False]
+    assert awaryjny is False
+    assert not np.shares_memory(maska, stan.zywy)
+
+
+def test_top_co_najmniej_jeden_rodzic(stan):
+    # round(0,01 · 4) = 0, ale n = max(1, 0) = 1
+    maska, _ = ewolucja.kwalifikacja_top(stan, q=0.01)
+
+    assert maska.tolist() == [True, False, False, False]
+
+
+def test_top_60_rodzicow_przy_q_03_i_N_200():
+    s = pusty_stan(H=20, W=20, N=200, L=L)
+    s.zywy[:] = True
+    # różne zasoby 0…199 w losowej kolejności – bez remisów
+    s.zasoby_agentow[:] = np.random.default_rng(0).permutation(200).astype(float)
+
+    maska, _ = ewolucja.kwalifikacja_top(s, q=0.3)
+
+    assert maska.sum() == 60
+    # najbiedniejszy rodzic bogatszy od najbogatszego nie-rodzica
+    assert s.zasoby_agentow[maska].min() > s.zasoby_agentow[~maska].max()
+
+
+@pytest.mark.parametrize(
+    ("ew", "oczekiwana"),
+    [
+        ({"selekcja": "prog", "T": T}, [True, False, True, False]),
+        # brak klucza = "prog"
+        ({"T": T}, [True, False, True, False]),
+        # "top" – T ignorowane
+        ({"selekcja": "top", "q": 0.25, "T": T}, [True, False, False, False]),
+    ],
+)
+def test_kwalifikacja_wg_reguly(stan, ew, oczekiwana):
+    maska, _ = ewolucja.kwalifikacja_wg_reguly(stan, ew)
+
+    assert maska.tolist() == oczekiwana
 
 
 # --- nowe_pokolenie ------------------------------------------------------------------
@@ -100,6 +180,22 @@ def test_nowe_pokolenie_rodzice_tylko_z_zakwalifikowanych(stan, cfg):
     sprawdz_niezmienniki(stan)
 
 
+def test_nowe_pokolenie_to_samo_ziarno_identyczne(stan, cfg):
+    maska, _ = ewolucja.kwalifikacja(stan, T)
+    a, b, c = copy.deepcopy(stan), copy.deepcopy(stan), copy.deepcopy(stan)
+
+    rodzice_a = ewolucja.nowe_pokolenie(a, maska, cfg, np.random.default_rng(21))
+    rodzice_b = ewolucja.nowe_pokolenie(b, maska, cfg, np.random.default_rng(21))
+    ewolucja.nowe_pokolenie(c, maska, cfg, np.random.default_rng(22))
+
+    # NF-03: ten sam stan i ziarno → identyczne nowe pokolenie
+    np.testing.assert_array_equal(rodzice_a, rodzice_b)
+    for pole in ("genomy", "pozycje", "zajetosc", "kierunki", "rodzic", "ids"):
+        np.testing.assert_array_equal(getattr(a, pole), getattr(b, pole), err_msg=pole)
+    # inne ziarno → inne genomy (mutacja) – test nie jest pusty
+    assert not np.array_equal(a.genomy, c.genomy)
+
+
 # --- rozmiesc_potomkow ---------------------------------------------------------------
 
 def test_rozmiesc_potomkow_na_pelnej_planszy():
@@ -111,6 +207,31 @@ def test_rozmiesc_potomkow_na_pelnej_planszy():
 
     assert sorted(zajetosc.ravel().tolist()) == list(range(H * W))
     np.testing.assert_array_equal(zajetosc[pozycje[:, 0], pozycje[:, 1]], np.arange(H * W))
+
+
+def test_rozmiesc_potomkow_za_duzo_potomkow():
+    # 13 potomków na 12 polach – błąd zamiast nieskończonego powiększania promienia
+    with pytest.raises(ValueError, match="nie zmieści się"):
+        ewolucja.rozmiesc_potomkow(
+            np.zeros((H * W + 1, 2), dtype=np.int64), 1, H, W, np.random.default_rng(0)
+        )
+
+
+@pytest.mark.parametrize("ziarno", range(20))
+def test_potomkowie_w_kwadracie_R_wokol_rodzica(ziarno):
+    # plansza 10×10, 8 potomków – kwadrat (2R+1)² nigdy się nie zapełni, R nie rośnie
+    H_, W_, R = 10, 10, 2
+    rodzice = np.array([[0, 0], [0, 0], [9, 9], [5, 5], [5, 5], [5, 5], [0, 7], [9, 2]])
+
+    pozycje, zajetosc = ewolucja.rozmiesc_potomkow(rodzice, R, H_, W_, np.random.default_rng(ziarno))
+
+    # w kwadracie o promieniu R wokół rodzica (Chebyszew) i na planszy (przycięcie przy brzegu)
+    assert np.all(np.abs(pozycje - rodzice).max(axis=1) <= R)
+    assert np.all((pozycje >= 0) & (pozycje < [H_, W_]))
+    # bez kolizji, mapa zajętości zgodna z pozycjami
+    assert len({tuple(p) for p in pozycje}) == len(rodzice)
+    np.testing.assert_array_equal(zajetosc[pozycje[:, 0], pozycje[:, 1]], np.arange(len(rodzice)))
+    assert np.count_nonzero(zajetosc != PUSTE) == len(rodzice)
 
 
 # --- roznorodnosc --------------------------------------------------------------------

@@ -1,5 +1,7 @@
 """Testy mechanicznej wersji pętli, bez pomiaru i zapisu wyników."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -373,6 +375,40 @@ def test_krok_rejestruje_smierc_przed_zwiekszeniem_numeru_kroku(stan, cfg):
     )
     assert stan.zywy.tolist() == [True, False]
     assert stan.krok == 1
+
+
+@pytest.mark.parametrize(
+    ("kolejnosc", "zasoby_koniec", "liczba_darow"),
+    [
+        ([0, 1], [1.9, 0.4], [1, 1]),
+        ([1, 0], [0.9, 1.4], [0, 1]),
+    ],
+)
+def test_krok_dzielenie_zalezy_od_kolejnosci_akcji(
+    stan, cfg, kolejnosc, zasoby_koniec, liczba_darow
+):
+    """Drugi agent może dać dopiero, gdy w tym samym kroku sam dostał dar."""
+    cfg["koszty"]["m"] = 0.1
+    ustaw_akcje(stan, [DZIEL, DZIEL])
+    rng = SimpleNamespace(permutation=lambda zywi: zywi[kolejnosc])
+    pomiar = pusty_pomiar(N=2)
+
+    assert petla.krok(stan, cfg, rng, pomiar=pomiar)
+
+    np.testing.assert_allclose(stan.zasoby_agentow, zasoby_koniec)
+    assert pomiar.liczba_otrzymanych_darow.tolist() == liczba_darow
+    assert pomiar.D.tolist() == [1, 0]
+    assert pomiar.S.tolist() == [1, 0]
+
+
+def test_interakcja_z_celem_z_migawki_po_zwrocie_do_sciany(stan, cfg):
+    stan.kierunki[0] = POLNOC
+    zasoby = stan.zasoby_agentow.copy()
+
+    assert petla.wykonaj_akcje(
+        stan, 0, 1, KRADNIJ, cfg, np.random.default_rng(0)
+    ) == (NIEWYKONANA, 0.0, 0.0)
+    np.testing.assert_array_equal(stan.zasoby_agentow, zasoby)
 
 
 def test_wykonaj_pokolenie_konczy_sie_po_wymarciu(cfg_przebiegu):

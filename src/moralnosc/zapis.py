@@ -11,7 +11,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from moralnosc.petla import ObslugaPokolenia
-from moralnosc.pomiar import KOLUMNY_DYLEMATY, Pomiar
+from moralnosc.pomiar import (
+    KOLUMNY_DYLEMATY,
+    KOLUMNY_SONDY_AGENCI,
+    KOLUMNY_SONDY_POKOLENIA,
+    Pomiar,
+)
 from moralnosc.stan import LICZBA_AKCJI, Stan
 
 
@@ -27,6 +32,7 @@ KOLUMNY_POKOLENIA = (
     "N_o",
     "D",
     *(f"akcja_{akcja}" for akcja in range(LICZBA_AKCJI)),
+    *KOLUMNY_SONDY_POKOLENIA,
 )
 
 KOLUMNY_AGENCI = (
@@ -46,6 +52,7 @@ KOLUMNY_AGENCI = (
     "kwalifikacja",
     "krok_smierci",
     "przyczyna_smierci",
+    *KOLUMNY_SONDY_AGENCI,
 )
 
 def _commit_repozytorium() -> str:
@@ -139,6 +146,10 @@ def zapisz_pokolenie(
     wiersz_pokolenia.update(
         {f"akcja_{akcja}": int(licznik) for akcja, licznik in enumerate(pomiar.akcje_licznik)}
     )
+    sonda = pomiar.sonda
+    if sonda is not None:
+        wiersz_pokolenia.update(sonda.pokolenie)
+
     wiersze_agentow = [
         {
             "pokolenie": stan.pokolenie,
@@ -170,6 +181,10 @@ def zapisz_pokolenie(
         }
         for i in range(liczba_agentow)
     ]
+    if sonda is not None:
+        for i, wiersz in enumerate(wiersze_agentow):
+            wiersz["s_dziel"] = float(sonda.s_dziel[i])
+            wiersz["s_kradnij"] = float(sonda.s_kradnij[i])
     _dopisz_wiersze(katalog / "agenci.csv", KOLUMNY_AGENCI, wiersze_agentow)
     if zapisuj_dylematy:
         _dopisz_wiersze(

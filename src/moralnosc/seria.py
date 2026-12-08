@@ -8,7 +8,11 @@ import re
 from time import perf_counter
 import tomllib
 
-from moralnosc.konfiguracja import waliduj_konfiguracje, wczytaj_konfiguracje
+from moralnosc.konfiguracja import (
+    DOZWOLONE_POLA,
+    waliduj_konfiguracje,
+    wczytaj_konfiguracje,
+)
 from moralnosc.petla import uruchom_przebieg
 from moralnosc.zapis import przygotuj_zapis
 
@@ -178,12 +182,23 @@ def rozwin_serie(definicja: DefinicjaSerii) -> list[PlanPrzebiegu]:
     return plany
 
 
+def wczytaj_baze(sciezka: str | Path) -> dict:
+    """Konfiguracja bazowa serii bez wartości domyślnych (surowy TOML).
+
+    Błędną bazę zgłasza od razu; domyślne uzupełnia walidacja po nałożeniu zmian serii.
+    """
+    wczytaj_konfiguracje(sciezka)   # tylko sprawdzenie – wynik z domyślnymi odrzucamy
+    with open(sciezka, "rb") as plik:
+        return tomllib.load(plik)
+
+
 def _naloz_zmiany(cfg: dict, zmiany: dict[str, object], zrodlo: str) -> None:
     for sciezka, wartosc in zmiany.items():
         sekcja, pole = sciezka.split(".")
-        if sekcja not in cfg or pole not in cfg[sekcja]:
-            _blad(f"{zrodlo}.{sciezka}", "parametr nie istnieje w konfiguracji bazowej")
-        cfg[sekcja][pole] = wartosc
+        # schemat, a nie baza: wariant może podać pole, którego baza nie ma (np. ewolucja.q)
+        if pole not in DOZWOLONE_POLA.get(sekcja, set()):
+            _blad(f"{zrodlo}.{sciezka}", "nieznany parametr konfiguracji")
+        cfg.setdefault(sekcja, {})[pole] = wartosc
 
 
 def zbuduj_konfiguracje(
@@ -191,7 +206,11 @@ def zbuduj_konfiguracje(
     plan: PlanPrzebiegu,
     bazowa: dict,
 ) -> dict:
-    """Składa i waliduje konfigurację jednego planowanego przebiegu."""
+    """Składa i waliduje konfigurację jednego planowanego przebiegu.
+
+    bazowa – najlepiej z wczytaj_baze: wartości domyślne zależne od innych pól
+    (np. obserwacje.skala od c_max) liczą się wtedy po nałożeniu wariantu.
+    """
     cfg = deepcopy(bazowa)
     _naloz_zmiany(cfg, definicja.stale, "stale")
     _naloz_zmiany(cfg, plan.wariant.zmiany, f"warianty.{plan.wariant.nazwa}")
@@ -214,7 +233,7 @@ def _zapisz_statusy(katalog: Path, statusy: list[dict[str, object]]) -> None:
 
 def wykonaj_serie(definicja: DefinicjaSerii) -> list[dict[str, object]]:
     """Wykonuje wszystkie przebiegi, zapisując status po każdej zmianie."""
-    bazowa = wczytaj_konfiguracje(definicja.bazowa)
+    bazowa = wczytaj_baze(definicja.bazowa)
     plany = rozwin_serie(definicja)
     statusy = [
         {

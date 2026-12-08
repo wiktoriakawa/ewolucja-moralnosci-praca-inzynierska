@@ -40,6 +40,7 @@ def test_nf03_dwa_przebiegi_z_tym_samym_ziarnem_maja_identyczne_csv(tmp_path):
 @pytest.mark.parametrize("dylematy", [True, False])
 def test_nf08_pandas_odczytuje_pliki_wynikowe(tmp_path, dylematy):
     a, _ = seria.wykonaj_serie(definicja(tmp_path, dylematy=dylematy))
+    assert a["status"] == "zakonczony", a["blad"]
     katalog = Path(a["katalog"])
     metadane = json.loads((katalog / "konfiguracja.json").read_text(encoding="utf-8"))
     assert metadane["konfiguracja"]["zapis"]["dylematy"] is dylematy
@@ -48,15 +49,17 @@ def test_nf08_pandas_odczytuje_pliki_wynikowe(tmp_path, dylematy):
     schematy = {
         "pokolenia.csv": (
             "pokolenie zywi_koniec przezywalnosc zakwalifikowani awaryjny roznorodnosc "
-            "S K N_o D akcja_0 akcja_1 akcja_2 akcja_3 akcja_4 akcja_5 akcja_6 akcja_7",
-            "iifibfiiiiiiiiiiii",
+            "S K N_o D akcja_0 akcja_1 akcja_2 akcja_3 akcja_4 akcja_5 akcja_6 akcja_7 "
+            "s_dziel s_kradnij s_zbierz s_ruch sam_zbierz sam_ruch "
+            "sam_zbierz_puste sam_ruch_puste sam_zbierz_pelne sam_ruch_pelne",
+            "iifibfiiiiiiiiiiii" + "f" * 10,
         ),
         "agenci.csv": (
             "pokolenie id id_rodzica S K N_o D liczba_otrzymanych_darow "
             "wartosc_otrzymanych_darow wartosc_przekazanych_darow "
             "liczba_kradziezy_jako_ofiara wartosc_kradziezy_jako_ofiara "
-            "zasoby_koniec kwalifikacja krok_smierci przyczyna_smierci",
-            "iiiiiiiiffiffbii",
+            "zasoby_koniec kwalifikacja krok_smierci przyczyna_smierci s_dziel s_kradnij",
+            "iiiiiiiiffiffbiiff",
         ),
     }
     if dylematy:

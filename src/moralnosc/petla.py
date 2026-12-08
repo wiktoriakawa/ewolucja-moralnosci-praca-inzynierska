@@ -6,7 +6,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from moralnosc.ewolucja import (
-    kwalifikacja,
+    kwalifikacja_wg_reguly,
     nowe_pokolenie,
     pokolenie_zerowe,
     roznorodnosc as oblicz_roznorodnosc,
@@ -20,8 +20,9 @@ from moralnosc.pomiar import (
     status_dylematu,
     zarejestruj,
     zarejestruj_smierc,
+    zmierz_sonde,
 )
-from moralnosc.populacja import obserwacje, ruch, usun_martwych
+from moralnosc.populacja import obserwacje, ruch, skale_wejsc, usun_martwych
 from moralnosc.siec import wybierz_akcje, wyjscia
 from moralnosc.srodowisko import odrost, zbierz
 from moralnosc.stan import (
@@ -127,7 +128,8 @@ def krok(
     migawki z początku kroku oraz zgony spowodowane wyczerpaniem zasobów.
     Brak pomiaru pozwala uruchamiać samą mechanikę, np. w próbie przeżycia.
     """
-    obs, przed = obserwacje(stan, cfg["obserwacje"]["skala"])
+    # osobne skale pól i agentów
+    obs, przed = obserwacje(stan, *skale_wejsc(cfg["obserwacje"]))
     if pomiar is not None:
         zasoby_start = stan.zasoby_agentow.copy()
         dylemat = status_dylematu(stan, przed, zasoby_start, cfg["koszty"]["s"])
@@ -187,6 +189,7 @@ def wykonaj_pokolenie(
     pomiar = pusty_pomiar(
         N=stan.zywy.size,
         roznorodnosc=oblicz_roznorodnosc(stan.genomy),
+        sonda=zmierz_sonde(stan.genomy, cfg),
     )
 
     for _ in range(cfg["przebieg"]["kroki"]):
@@ -194,7 +197,8 @@ def wykonaj_pokolenie(
             pusta_maska = np.zeros(stan.zywy.shape, dtype=np.bool_)
             return pomiar, pusta_maska, False, False
 
-    maska, awaryjny = kwalifikacja(stan, cfg["ewolucja"]["T"])
+    # reguła selekcji z konfiguracji: "prog" (KM3) albo "top" (KM4, #65)
+    maska, awaryjny = kwalifikacja_wg_reguly(stan, cfg["ewolucja"])
     zarejestruj_smierc(
         pomiar,
         stan.zywy,

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from analiza.jakosc import (
     analizuj,
@@ -125,6 +126,93 @@ def _zapisz_przebieg(katalog):
 def _kontrola(raport, nazwa):
     """Wyszukuje wskazaną kontrolę w raporcie."""
     return next(wynik for wynik in raport if wynik["kontrola"] == nazwa)
+
+
+@pytest.mark.parametrize(
+    ("usunieta_tabela", "oczekiwana_kontrola"),
+    [
+        ("dylematy", "kontrole_dylematow"),
+        ("pokolenia", "niepuste_tabele"),
+        ("agenci", "niepuste_tabele"),
+    ],
+)
+def test_sprawdz_przebieg_odrzuca_brak_wymaganych_danych(usunieta_tabela, oczekiwana_kontrola):
+    pokolenia, agenci, dylematy = _tabele()
+    if usunieta_tabela == "dylematy":
+        dylematy = None
+    elif usunieta_tabela == "pokolenia":
+        pokolenia = pokolenia.iloc[:0]
+    else:
+        agenci = agenci.iloc[:0]
+
+    raport = sprawdz_przebieg(_konfiguracja(), pokolenia, agenci, dylematy)
+
+    assert not _kontrola(raport, oczekiwana_kontrola)["poprawna"]
+
+
+def test_sprawdz_przebieg_wykrywa_duplikat_id_agenta():
+    pokolenia, agenci, dylematy = _tabele()
+    agenci.loc[1, "id"] = agenci.loc[0, "id"]
+
+    raport = sprawdz_przebieg(_konfiguracja(), pokolenia, agenci, dylematy)
+
+    assert not _kontrola(raport, "unikalny_agent_w_pokoleniu")["poprawna"]
+
+
+def _top(q: float, kwalifikacja: list[bool]) -> bool:
+    """Wynik kontroli kwalifikacji przy selekcji "top".
+
+    Czterech żywych z zasobami 5, 2, 3, 3 (remis na 2. miejscu), N = 4.
+    """
+    pokolenia, agenci, dylematy = _tabele()
+    agenci = pd.concat([agenci.loc[[0]]] * 4, ignore_index=True)
+    agenci["id"] = range(4)
+    agenci["zasoby_koniec"] = [5.0, 2.0, 3.0, 3.0]
+    agenci["kwalifikacja"] = kwalifikacja
+    pokolenia.loc[0, "zywi_koniec"] = 4
+    pokolenia.loc[0, "zakwalifikowani"] = sum(kwalifikacja)
+    konfiguracja = _konfiguracja()
+    konfiguracja["konfiguracja"]["populacja"]["N"] = 4
+    konfiguracja["konfiguracja"]["ewolucja"] = {"selekcja": "top", "q": q}
+    raport = sprawdz_przebieg(konfiguracja, pokolenia, agenci, dylematy)
+    return _kontrola(raport, "kwalifikacja_zgodna_z_regula")["poprawna"]
+
+
+def test_top_kwalifikacja_zgodna_z_remisem():
+    # q = 0,5 → n = 2, granica 3 – remis na granicy wchodzi
+    assert _top(0.5, [True, False, True, True]) is True
+
+
+def test_top_wykrywa_pominiety_remis():
+    assert _top(0.5, [True, False, True, False]) is False
+
+
+def test_top_wykrywa_za_duzo_rodzicow():
+    # q = 0,25 → n = 1, granica 5 – rodzicem tylko pierwszy agent
+    assert _top(0.25, [True, False, True, True]) is False
+
+
+def test_top_wykrywa_wariant_awaryjny_takze_po_wymarciu():
+    """W trybie "top" nie ma wariantu awaryjnego – flaga True to błąd danych."""
+    pokolenia, agenci, dylematy = _tabele()
+    konfiguracja = _konfiguracja()
+    konfiguracja["konfiguracja"]["ewolucja"] = {"selekcja": "top", "q": 0.5}
+
+    raport = sprawdz_przebieg(konfiguracja, pokolenia, agenci, dylematy)
+    assert _kontrola(raport, "brak_wariantu_awaryjnego_w_trybie_top")["poprawna"] is True
+
+    # jak po wymarciu: zero zakwalifikowanych, ale flaga awaryjny ustawiona
+    pokolenia.loc[0, "awaryjny"] = True
+    pokolenia.loc[0, "zakwalifikowani"] = 0
+    agenci["kwalifikacja"] = False
+    raport = sprawdz_przebieg(konfiguracja, pokolenia, agenci, dylematy)
+    assert _kontrola(raport, "brak_wariantu_awaryjnego_w_trybie_top")["poprawna"] is False
+
+
+def test_prog_nie_ma_kontroli_trybu_top():
+    pokolenia, agenci, dylematy = _tabele()
+    raport = sprawdz_przebieg(_konfiguracja(), pokolenia, agenci, dylematy)
+    assert all(r["kontrola"] != "brak_wariantu_awaryjnego_w_trybie_top" for r in raport)
 
 
 def test_sprawdz_przebieg_wykrywa_niezgodne_D():
