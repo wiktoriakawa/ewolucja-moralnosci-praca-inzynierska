@@ -1,0 +1,37 @@
+# C0_alfa: przegląd niskich α – przy jakim odroście populacja nie wymiera (uzasadnienie α w serii C).
+# Plan, przewidywania i kryteria: plan_eksperymentow.md (issue #75). Uruchamiać
+# dopiero po scaleniu #70 (konfiguracja referencyjna KM4).
+
+[seria]
+nazwa = "C0_alfa"
+bazowa = "konfiguracje/referencyjna_km4.toml"
+katalog = "wyniki/KM4/C0_alfa"
+ziarna = [1101, 1102, 1103, 1104, 1105, 1106, 1107, 1108]
+
+[stale]
+# Krótko: wymieranie widać w pierwszych pokoleniach. Ziarna 1101–1108 – rozłączne
+# z ziarnami eksperymentów (1001–1020), żeby wybór α nie był do nich dopasowany.
+"przebieg.pokolenia" = 25
+"zapis.dylematy" = false
+
+# 5 wartości α × 8 ziaren = 40 przebiegów, kilka minut.
+
+[[warianty]]
+nazwa = "a0.5"
+"zasoby.alfa" = 0.5
+
+[[warianty]]
+nazwa = "a0.7"
+"zasoby.alfa" = 0.7
+
+[[warianty]]
+nazwa = "a0.75"
+"zasoby.alfa" = 0.75
+
+[[warianty]]
+nazwa = "a0.8"
+"zasoby.alfa" = 0.8
+
+[[warianty]]
+nazwa = "a0.85"
+"zasoby.alfa" = 0.85
