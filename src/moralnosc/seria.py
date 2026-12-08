@@ -263,6 +263,11 @@ def wykonaj_serie(definicja: DefinicjaSerii) -> list[dict[str, object]]:
             cfg = zbuduj_konfiguracje(definicja, plan, bazowa)
             callback = przygotuj_zapis(cfg)
             uruchom_przebieg(cfg, po_pokoleniu=callback)
+        except KeyboardInterrupt:
+            status["status"] = "przerwany"
+            status["czas_s"] = round(perf_counter() - poczatek, 3)
+            _zapisz_statusy(definicja.katalog, statusy)
+            raise
         except Exception as blad:
             status["status"] = "blad"
             status["blad"] = f"{type(blad).__name__}: {blad}"
