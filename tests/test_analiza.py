@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from analiza.jakosc import (
     analizuj,
@@ -125,6 +126,37 @@ def _zapisz_przebieg(katalog):
 def _kontrola(raport, nazwa):
     """Wyszukuje wskazaną kontrolę w raporcie."""
     return next(wynik for wynik in raport if wynik["kontrola"] == nazwa)
+
+
+@pytest.mark.parametrize(
+    ("usunieta_tabela", "oczekiwana_kontrola"),
+    [
+        ("dylematy", "kontrole_dylematow"),
+        ("pokolenia", "niepuste_tabele"),
+        ("agenci", "niepuste_tabele"),
+    ],
+)
+def test_sprawdz_przebieg_odrzuca_brak_wymaganych_danych(usunieta_tabela, oczekiwana_kontrola):
+    pokolenia, agenci, dylematy = _tabele()
+    if usunieta_tabela == "dylematy":
+        dylematy = None
+    elif usunieta_tabela == "pokolenia":
+        pokolenia = pokolenia.iloc[:0]
+    else:
+        agenci = agenci.iloc[:0]
+
+    raport = sprawdz_przebieg(_konfiguracja(), pokolenia, agenci, dylematy)
+
+    assert not _kontrola(raport, oczekiwana_kontrola)["poprawna"]
+
+
+def test_sprawdz_przebieg_wykrywa_duplikat_id_agenta():
+    pokolenia, agenci, dylematy = _tabele()
+    agenci.loc[1, "id"] = agenci.loc[0, "id"]
+
+    raport = sprawdz_przebieg(_konfiguracja(), pokolenia, agenci, dylematy)
+
+    assert not _kontrola(raport, "unikalny_agent_w_pokoleniu")["poprawna"]
 
 
 def _top(q: float, kwalifikacja: list[bool]) -> bool:

@@ -109,6 +109,19 @@ def test_odrzuca_brakujaca_sekcje():
         waliduj_konfiguracje(cfg)
 
 
+def test_odrzuca_konfiguracje_ktora_nie_jest_slownikiem():
+    with pytest.raises(BladKonfiguracji, match="konfiguracja.*tabelą TOML"):
+        waliduj_konfiguracje([])
+
+
+def test_odrzuca_sekcje_ktora_nie_jest_tabela():
+    cfg = poprawna_konfiguracja()
+    cfg["koszty"] = 1
+
+    with pytest.raises(BladKonfiguracji, match="koszty.*tabelą TOML"):
+        waliduj_konfiguracje(cfg)
+
+
 @pytest.mark.parametrize(
     ("sekcja", "pole"),
     [("przebieg", "ziarno"), ("koszty", "m"), ("zapis", "katalog")],
