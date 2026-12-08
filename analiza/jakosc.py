@@ -223,7 +223,8 @@ def sprawdz_przebieg(
     liczba_agentow = int(cfg["populacja"]["N"])
     liczba_krokow = int(cfg["przebieg"]["kroki"])
     planowane = int(cfg["przebieg"]["pokolenia"])
-    prog_kwalifikacji = float(cfg["ewolucja"]["T"])
+    # konfiguracja.json z KM3 nie ma klucza selekcja – wtedy reguła "prog"
+    selekcja = cfg["ewolucja"].get("selekcja", "prog")
     kwota_dzielenia = float(cfg["koszty"]["s"])
     mnoznik_daru = float(cfg["koszty"]["k_dar"])
     maksymalna_kradziez = float(cfg["koszty"]["x"])
@@ -445,7 +446,18 @@ def sprawdz_przebieg(
         _wynik_kontroli("wartosci_logiczne", bool(logiczne), "True/False")
     )
 
-    oczekiwana_kwalifikacja = zywi & agenci["zasoby_koniec"].ge(prog_kwalifikacji)
+    if selekcja == "top":
+        # ta sama reguła co ewolucja.kwalifikacja_top, osobno w każdym pokoleniu
+        n = max(1, int(round(float(cfg["ewolucja"]["q"]) * liczba_agentow)))
+        zasoby_zywych = agenci["zasoby_koniec"].where(zywi)  # martwi → NaN
+        # nlargest pomija NaN; przy mniej niż n żywych bierze wszystkich
+        granica = zasoby_zywych.groupby(agenci["pokolenie"]).transform(
+            lambda zasoby: zasoby.nlargest(n).min()
+        )
+        oczekiwana_kwalifikacja = zywi & agenci["zasoby_koniec"].ge(granica)
+    else:
+        prog_kwalifikacji = float(cfg["ewolucja"]["T"])
+        oczekiwana_kwalifikacja = zywi & agenci["zasoby_koniec"].ge(prog_kwalifikacji)
     zgodna_regula_kwalifikacji = agenci["kwalifikacja"].eq(
         oczekiwana_kwalifikacja
     )
@@ -468,6 +480,16 @@ def sprawdz_przebieg(
             f"bledne_pokolenia={int((~awaryjne_bez_zakwalifikowanych).sum())}",
         )
     )
+
+    # w trybie "top" wariantu awaryjnego nie ma w żadnym pokoleniu, także po wymarciu
+    if selekcja == "top":
+        wyniki.append(
+            _wynik_kontroli(
+                "brak_wariantu_awaryjnego_w_trybie_top",
+                bool((~awaryjne).all()),
+                f"bledne_pokolenia={int(awaryjne.sum())}",
+            )
+        )
 
     if dylematy is not None:
         wyniki.extend(

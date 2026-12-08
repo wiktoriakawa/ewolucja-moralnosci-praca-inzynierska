@@ -49,6 +49,9 @@ tau = 1.0
 h = 0
 
 [ewolucja]
+# Selekcja: "prog" (domyślnie, KM3) – rodzicami żywi z zasobami ≥ T;
+# "top" (KM4, #65) – rodzicami żywi z górnych q · N zasobów (remisy wchodzą),
+# np. selekcja = "top" i q = 0.3. T jest wtedy ignorowane.
 # Rodzic kończy pokolenie z co najmniej pulą startową; do kalibracji.
 T = 50.0
 # Z próby przeżycia (proba_przezycia.py): przy E0 = 100 nikt nie osiągał T.
