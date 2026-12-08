@@ -218,6 +218,16 @@ PYTHONPATH=src python -m moralnosc seria konfiguracje/kalibracja/K1.toml
 Postęp i błędy są zapisywane w pliku `status.csv` w katalogu serii. Istniejące
 niepuste katalogi przebiegów nie są nadpisywane.
 
+Po przerwaniu serii przez `Ctrl+C` bieżący przebieg otrzymuje status
+`przerwany`. Jeżeli przerwano zapis pokolenia, program cofa dopisane
+w jego trakcie dane. Wcześniejsze pokolenia pozostają w plikach.
+
+Po nagłym zakończeniu procesu status może pozostać `w_toku`. W takiej
+sytuacji za zapisane uznaje się pokolenia z pełnym wierszem zakończonym
+znakiem nowej linii w `pokolenia.csv`. Program dopisuje te wiersze po
+zapisaniu szczegółów. Do analizy kopii wyników należy użyć tylko tych
+pokoleń i pominąć urwane wiersze na końcu plików.
+
 ### Konfiguracja referencyjna KM4 i serie pilotażowe
 
 `konfiguracje/referencyjna_km4.toml` zawiera ustawienia modelu dla KM4.
@@ -283,6 +293,9 @@ PYTHONPATH=src python -m pytest -q --cov=moralnosc --cov-report=term-missing
 ```
 
 Kolumna `Miss` wskazuje linie, których żaden test nie wykonał.
+
+W [weryfikacji KM4](docs/weryfikacja-km4.md) zebrano wyniki testów
+powtarzalności, walidacji konfiguracji, przerwania zapisu i odczytu danych.
 
 ## Struktura repozytorium
 

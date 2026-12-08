@@ -8,6 +8,7 @@ import pytest
 
 from moralnosc.konfiguracja import (
     BladKonfiguracji,
+    DOZWOLONE_POLA,
     waliduj_konfiguracje,
     wczytaj_konfiguracje,
 )
@@ -146,20 +147,51 @@ def test_odrzuca_nieznana_sekcje_i_parametr():
         waliduj_konfiguracje(cfg)
 
 
+# NF-04: po jednym błędnym typie dla każdego parametru konfiguracji.
+NIEPOPRAWNE_TYPY = {
+    "przebieg.ziarno": 1.0,
+    "przebieg.pokolenia": 2.0,
+    "przebieg.kroki": 3.0,
+    "plansza.H": True,
+    "plansza.W": 5.0,
+    "populacja.N": 6.0,
+    "zasoby.c_min": 1,
+    "zasoby.c_max": 5,
+    "zasoby.alfa": 1,
+    "obserwacje.skala": 5,
+    "obserwacje.skala_pol": 5,
+    "obserwacje.skala_agentow": 5,
+    "koszty.m": 1,
+    "koszty.ruch": 0,
+    "koszty.s": 2,
+    "koszty.k_dar": 2,
+    "koszty.c_k": 1,
+    "koszty.p": "0.5",
+    "koszty.x": 5,
+    "siec.tryb": 1,
+    "siec.tau": 1,
+    "siec.h": 2.0,
+    "ewolucja.selekcja": True,
+    "ewolucja.T": 50,
+    "ewolucja.q": "0.3",
+    "ewolucja.E0": 50,
+    "ewolucja.r": 1,
+    "ewolucja.sigma": "0.2",
+    "ewolucja.w_max": 4,
+    "ewolucja.R": 2.0,
+    "zapis.katalog": 1,
+    "zapis.dylematy": 0,
+}
+
+
+def test_nf04_kazdy_parametr_ma_przypadek_blednego_typu():
+    assert set(NIEPOPRAWNE_TYPY) == {
+        f"{sekcja}.{pole}" for sekcja, pola in DOZWOLONE_POLA.items() for pole in pola
+    }
+
+
 @pytest.mark.parametrize(
-    ("sciezka", "wartosc"),
-    [
-        ("przebieg.ziarno", 1.0),
-        ("plansza.H", True),
-        ("zasoby.c_min", 1),
-        ("obserwacje.skala_pol", 5),
-        ("koszty.k_dar", 2),
-        ("siec.tryb", 1),
-        ("siec.h", 2.0),
-        ("ewolucja.r", 1),
-        ("zapis.katalog", 1),
-        ("zapis.dylematy", 0),
-    ],
+    "sciezka,wartosc", NIEPOPRAWNE_TYPY.items(), ids=list(NIEPOPRAWNE_TYPY)
 )
 def test_odrzuca_niepoprawny_typ(sciezka, wartosc):
     cfg = poprawna_konfiguracja()
