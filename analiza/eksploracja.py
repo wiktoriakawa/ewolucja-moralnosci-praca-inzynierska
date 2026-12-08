@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 
 from moralnosc.ewolucja import pokolenie_zerowe
-from moralnosc.populacja import obserwacje
+from moralnosc.populacja import obserwacje, skale_wejsc
 from moralnosc.siec import wyjscia
 from moralnosc.stan import DZIEL, KRADNIJ, LICZBA_AKCJI, NIC, ZBIERZ
 
@@ -445,7 +445,8 @@ def udzialy_akcji_krok0(katalog_wynikow: Path, przebiegi: list[str]) -> pd.Serie
         # dane Lab02 nie mają siec.h – sieć liniowa
         cfg.setdefault("siec", {}).setdefault("h", 0)
         stan = pokolenie_zerowe(cfg, np.random.default_rng(cfg["przebieg"]["ziarno"]))
-        obs, _ = obserwacje(stan, cfg["obserwacje"]["skala"])
+        # dane Lab02 mają tylko wspólną skalę – skale_wejsc ją podstawi
+        obs, _ = obserwacje(stan, *skale_wejsc(cfg["obserwacje"]))
         y = wyjscia(obs, stan.genomy, cfg["siec"]["h"])
         if cfg["siec"]["tryb"] == "softmax":
             # odjęcie maksimum chroni exp przed przepełnieniem

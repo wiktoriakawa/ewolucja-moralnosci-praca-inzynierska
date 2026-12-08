@@ -34,7 +34,7 @@ def pokolenie_zerowe(cfg: dict, rng: np.random.Generator) -> Stan:
 
 
 def kwalifikacja(stan: Stan, T: float) -> tuple[NDArray[np.bool_], bool]:
-    """(maska rodziców, awaryjny): żywi z zasobami ≥ T.
+    """Reguła "prog" (KM3) – (maska rodziców, awaryjny): żywi z zasobami ≥ T.
 
     Gdy nikt nie osiąga progu – wszyscy żywi i awaryjny = True.
     Kolumnę kwalifikacja w agenci.csv liczy zapis, nie ta maska.
@@ -44,6 +44,33 @@ def kwalifikacja(stan: Stan, T: float) -> tuple[NDArray[np.bool_], bool]:
         return maska, False
 
     return stan.zywy.copy(), True
+
+
+def kwalifikacja_top(stan: Stan, q: float) -> tuple[NDArray[np.bool_], bool]:
+    """Reguła "top" (KM4) – (maska rodziców, False): żywi z górnych q·N zasobów.
+
+    n = max(1, round(q·N)), N = rozmiar populacji; remisy na granicy wchodzą wszystkie.
+    """
+    # N to rozmiar populacji, nie liczba żywych – tak jak w pilotażu z 19.11 (test #70)
+    n = max(1, int(round(q * stan.zywy.size)))
+    zywi = np.flatnonzero(stan.zywy)
+    if zywi.size <= n:
+        # kopia: nowe_pokolenie nadpisuje stan.zywy, a maska ma zostać bez zmian
+        return stan.zywy.copy(), False
+
+    # n-ta największa wartość wśród żywych (zasoby martwych się nie liczą)
+    granica = np.sort(stan.zasoby_agentow[zywi])[-n]
+    return stan.zywy & (stan.zasoby_agentow >= granica), False
+
+
+def kwalifikacja_wg_reguly(stan: Stan, ew: dict) -> tuple[NDArray[np.bool_], bool]:
+    """Kwalifikacja według ew["selekcja"]: "top" → kwalifikacja_top, inaczej kwalifikacja.
+
+    Brak klucza (konfiguracja bez walidacji, np. w testach) = "prog", czyli reguła z KM3.
+    """
+    if ew.get("selekcja", "prog") == "top":
+        return kwalifikacja_top(stan, ew["q"])
+    return kwalifikacja(stan, ew["T"])
 
 
 def losuj_rodzicow(

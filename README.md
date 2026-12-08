@@ -132,6 +132,56 @@ Jeżeli oczekiwany zysk z kradzieży pełnej kwoty jest niedodatni
 (`p * x - c_k <= 0`), walidacja zgłasza ostrzeżenie i pozwala uruchomić
 przebieg.
 
+### Selekcja rodziców
+
+Klucz `ewolucja.selekcja` wybiera regułę kwalifikacji do rozrodu:
+
+- `"prog"` (domyślnie, reguła z KM3) – rodzicami są żywi agenci z zasobami
+  co najmniej `ewolucja.T`. Gdy nikt nie osiągnie progu, rodzicami są
+  wszyscy żywi (wariant awaryjny).
+- `"top"` – rodzicami są żywi agenci z górnych `q · N` zasobów, gdzie
+  `ewolucja.q` (`0 < q <= 1`) to udział rodziców, a `N = populacja.N`.
+  Liczba rodziców to `max(1, round(q · N))`; agenci z remisem na granicy
+  wchodzą wszyscy, a gdy żywych jest mniej – rodzicami są wszyscy żywi.
+  W tym trybie nie ma wariantu awaryjnego, a `ewolucja.T` jest ignorowane.
+
+Przy `"top"` kolumna `kwalifikacja` w `agenci.csv` oznacza „w górnych
+`q · N`”. Kontrola jakości sprawdza obie reguły.
+
+### Skale wejść sieci
+
+Zasoby na wejściach sieci są dzielone przez skale z sekcji `[obserwacje]`:
+
+- `skala_pol` – zasoby pola pod agentem i pola przed nim;
+- `skala_agentow` – własne zasoby agenta i zasoby sąsiada.
+
+Obie są opcjonalne i domyślnie równe `obserwacje.skala` (a ta domyślnie
+`zasoby.c_max`), więc starsze konfiguracje działają jak dawniej. Gdy obie
+są podane, `skala` służy tylko jako ich wartość domyślna. Przy wspólnej
+skali 50 zasoby pola dawały wejście najwyżej 0,1, a własne zasoby około 1;
+w konfiguracji KM4 używamy `skala_pol = 5.0` (c_max) i
+`skala_agentow = 50.0` (E0). Obecność sąsiada pozostaje wejściem 0/1.
+
+### Sonda sieci
+
+Na początku każdego pokolenia sonda ocenia sieci wszystkich agentów w 18
+standardowych sytuacjach dylematu oraz w 12 sytuacjach bez sąsiada. Używa
+skal i trybu wyboru akcji danego przebiegu. W `softmax` uśrednia
+prawdopodobieństwa, a w `argmax` przypisuje 1 wybranej akcji i 0 pozostałym.
+Sonda nie zużywa losowań i działa również z `zapis.dylematy = false`.
+
+- `agenci.csv` zawiera `s_dziel` i `s_kradnij`, czyli średnie skłonności
+  danego agenta do dzielenia i kradzieży w sytuacjach dylematu.
+- `pokolenia.csv` zawiera średnie populacji: `s_dziel`, `s_kradnij`,
+  `s_zbierz` i `s_ruch` w dylemacie oraz `sam_zbierz` i `sam_ruch` bez
+  sąsiada. Warianty `sam_zbierz_puste`, `sam_ruch_puste`, `sam_zbierz_pelne`
+  i `sam_ruch_pelne` rozdzielają sytuacje bez sąsiada według zasobów pola
+  **pod** agentem (odpowiednio 0 lub 3 jednostki w sytuacjach sondy).
+  Miary ruchu sumują prawdopodobieństwa czterech kierunków.
+
+Sonda uzupełnia współczynnik moralności `M`, oparty na decyzjach podjętych
+w trakcie symulacji.
+
 ## Uruchamianie serii
 
 Definicja serii łączy konfigurację bazową, wspólne wartości, warianty oraz
@@ -198,6 +248,18 @@ Pełny zestaw testów jest również uruchamiany automatycznie przez GitHub Acti
 dla pull requestów do `main` i po każdym pushu do `main`. Workflow sprawdza
 projekt na Pythonie 3.12 oraz 3.14; można go też uruchomić ręcznie z zakładki
 **Actions** na GitHubie.
+
+### Pokrycie kodu testami
+
+Pomiar pokrycia wymaga dodatkowego pakietu `pytest-cov` (nie ma go w
+`requirements.txt`, bo nie jest potrzebny do uruchamiania symulacji):
+
+```bash
+python -m pip install pytest-cov
+PYTHONPATH=src python -m pytest -q --cov=moralnosc --cov-report=term-missing
+```
+
+Kolumna `Miss` wskazuje linie, których żaden test nie wykonał.
 
 ## Struktura repozytorium
 

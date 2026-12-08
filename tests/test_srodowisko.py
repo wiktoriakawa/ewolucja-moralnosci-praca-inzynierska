@@ -47,6 +47,15 @@ def test_utworz_plansze_ksztalt_zakres_i_pelne_pola(cfg, rng):
     assert not np.shares_memory(zasoby_pol, pojemnosc)       # osobne tablice
 
 
+def test_utworz_plansze_to_samo_ziarno_ta_sama_plansza(cfg):
+    a, _ = srodowisko.utworz_plansze(cfg, np.random.default_rng(7))
+    b, _ = srodowisko.utworz_plansze(cfg, np.random.default_rng(7))
+    c, _ = srodowisko.utworz_plansze(cfg, np.random.default_rng(8))
+
+    np.testing.assert_array_equal(a, b)   # NF-03: plansza zależy tylko od ziarna
+    assert not np.array_equal(a, c)
+
+
 def test_odrost_nie_przekracza_pojemnosci(stan):
     alfa = 1.5
 
@@ -55,6 +64,20 @@ def test_odrost_nie_przekracza_pojemnosci(stan):
     assert np.all(stan.zasoby_pol <= stan.pojemnosc)
     assert stan.zasoby_pol[0, 0] == pytest.approx(alfa)   # 0.0 + 1.5
     assert stan.zasoby_pol[0, 2] == pytest.approx(4.0)    # 3.9 + 1.5 → 4.0
+
+
+def test_odrost_puste_pole_rosnie_dokladnie_o_alfa(stan):
+    # α = 0,25 jest dokładne w zapisie binarnym – można porównywać przez ==
+    alfa = 0.25
+    przed = stan.zasoby_pol.copy()
+
+    srodowisko.odrost(stan, alfa)
+
+    assert stan.zasoby_pol[0, 0] == alfa   # puste pola: 0 → α
+    assert stan.zasoby_pol[1, 3] == alfa
+    assert stan.zasoby_pol[1, 1] == 0.75   # niepełne pole też rośnie o α
+    # całą planszę: o α, ale najwyżej do pojemności (3,9 → 4,0; pełne 4,0 zostają)
+    np.testing.assert_array_equal(stan.zasoby_pol, np.minimum(przed + alfa, stan.pojemnosc))
 
 
 def test_zbierz_zachowuje_sume_i_zeruje_pole(stan):

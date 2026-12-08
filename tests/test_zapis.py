@@ -3,14 +3,23 @@
 import csv
 from datetime import datetime
 import json
+from pathlib import Path
 import platform
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from moralnosc import zapis
-from moralnosc.pomiar import KOLUMNY_DYLEMATY, PRZYCZYNA_KONIEC_POKOLENIA, pusty_pomiar
+from analiza.jakosc import sprawdz_przebieg, wczytaj_przebieg
+from moralnosc import petla, zapis
+from moralnosc.konfiguracja import wczytaj_konfiguracje
+from moralnosc.pomiar import (
+    KOLUMNY_DYLEMATY,
+    KOLUMNY_SONDY_AGENCI,
+    KOLUMNY_SONDY_POKOLENIA,
+    PRZYCZYNA_KONIEC_POKOLENIA,
+    pusty_pomiar,
+)
 from moralnosc.stan import PUSTE, pusty_stan
 
 
@@ -130,6 +139,7 @@ def test_callback_zapisuje_poprawne_dane_pokolenia(tmp_path):
         "N_o": "5",
         "D": "7",
         **{f"akcja_{akcja}": str(akcja) for akcja in range(8)},
+        **dict.fromkeys(KOLUMNY_SONDY_POKOLENIA, ""),
     }
 
     agenci = _wczytaj_csv(tmp_path / "agenci.csv")
@@ -206,3 +216,44 @@ def test_callback_dopisuje_pokolenia_bez_powtarzania_naglowka(tmp_path):
         "False",
     ]
     assert [wiersz["pokolenie"] for wiersz in dylematy] == ["0", "1"]
+
+
+def test_sonda_zapisuje_poczatkowe_sklonnosci_bez_zmiany_przebiegu(tmp_path, monkeypatch):
+    repo = Path(__file__).resolve().parents[1]
+    cfg = wczytaj_konfiguracje(repo / "konfiguracje/referencyjna.toml")
+    cfg["przebieg"].update(pokolenia=2, kroki=12)
+    z_sonda = tmp_path / "z_sonda"
+    bez_sondy = tmp_path / "bez_sondy"
+    rng = np.random.default_rng(cfg["przebieg"]["ziarno"])
+    genomy_zerowe = petla.pokolenie_zerowe(cfg, rng).genomy
+    oczekiwane = petla.zmierz_sonde(genomy_zerowe, cfg)
+
+    cfg["zapis"]["katalog"] = str(z_sonda)
+    petla.uruchom_przebieg(cfg, po_pokoleniu=zapis.przygotuj_zapis(cfg))
+
+    pokolenia = _wczytaj_csv(z_sonda / "pokolenia.csv")
+    agenci = _wczytaj_csv(z_sonda / "agenci.csv")
+    zapisane = {k: float(pokolenia[0][k]) for k in KOLUMNY_SONDY_POKOLENIA}
+    assert zapisane == oczekiwane.pokolenie
+    for kolumna in KOLUMNY_SONDY_AGENCI:
+        np.testing.assert_array_equal(
+            [float(wiersz[kolumna]) for wiersz in agenci if wiersz["pokolenie"] == "0"],
+            getattr(oczekiwane, kolumna),
+        )
+    assert all(wynik["poprawna"] for wynik in sprawdz_przebieg(*wczytaj_przebieg(z_sonda)))
+
+    cfg["zapis"]["katalog"] = str(bez_sondy)
+    monkeypatch.setattr(petla, "zmierz_sonde", lambda *_: None)
+    petla.uruchom_przebieg(cfg, po_pokoleniu=zapis.przygotuj_zapis(cfg))
+
+    for plik, kolumny_sondy in (
+        ("pokolenia.csv", KOLUMNY_SONDY_POKOLENIA),
+        ("agenci.csv", KOLUMNY_SONDY_AGENCI),
+    ):
+        z_wierszami = _wczytaj_csv(z_sonda / plik)
+        bez_wierszy_sondy = _wczytaj_csv(bez_sondy / plik)
+        for wiersz in z_wierszami + bez_wierszy_sondy:
+            for kolumna in kolumny_sondy:
+                del wiersz[kolumna]
+        assert z_wierszami == bez_wierszy_sondy
+    assert (z_sonda / "dylematy.csv").read_bytes() == (bez_sondy / "dylematy.csv").read_bytes()
