@@ -1,0 +1,32 @@
+# E3: szansa kradzieży przy dwóch temperaturach softmax (pilotaż z 19.11, #70).
+[seria]
+nazwa = "E3"
+bazowa = "konfiguracje/referencyjna_km4.toml"
+katalog = "wyniki/KM4/E3"
+ziarna = [901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 915, 916]
+
+[stale]
+"przebieg.pokolenia" = 80
+"zapis.dylematy" = false
+
+[[warianty]]
+nazwa = "p0"
+"koszty.p" = 0.0
+
+[[warianty]]
+nazwa = "p0.5"
+"koszty.p" = 0.5
+
+[[warianty]]
+nazwa = "p1"
+"koszty.p" = 1.0
+
+[[warianty]]
+nazwa = "p0_tau2"
+"koszty.p" = 0.0
+"siec.tau" = 2.0
+
+[[warianty]]
+nazwa = "p1_tau2"
+"koszty.p" = 1.0
+"siec.tau" = 2.0

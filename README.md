@@ -218,6 +218,29 @@ PYTHONPATH=src python -m moralnosc seria konfiguracje/kalibracja/K1.toml
 Postęp i błędy są zapisywane w pliku `status.csv` w katalogu serii. Istniejące
 niepuste katalogi przebiegów nie są nadpisywane.
 
+### Konfiguracja referencyjna KM4 i serie pilotażowe
+
+`konfiguracje/referencyjna_km4.toml` zawiera ustawienia modelu dla KM4.
+Serie `E2`, `E3` i `E4` z katalogu `konfiguracje/km4` odtwarzają warianty
+pilotażu z 19 listopada. Każda seria zapisuje wyniki bez `dylematy.csv`.
+Konfiguracja `referencyjna.toml` służy do odtwarzania KM3 i serii K5.
+
+Z katalogu głównego repozytorium:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m moralnosc seria konfiguracje/km4/E2.toml
+python -m analiza.zgodnosc_pilotazu wyniki/KM4/E2 "sciezka/do/archiwum/E2.csv"
+```
+
+W obu poleceniach można podstawić `E3` lub `E4`. Do skróconej próby użyj
+kopii definicji TOML z ziarnami `[901, 902, 903]`, wartością
+`"przebieg.pokolenia" = 20` i osobnym katalogiem wyników. Skrypt porównuje
+pokolenia z archiwum dla wykonanych wariantów i ziaren, w granicach limitu
+pokoleń zapisanego w konfiguracji każdego przebiegu. Liczniki porównuje
+dokładnie, a różnorodność i dostępne kolumny sondy z tolerancją
+bezwzględną `1e-12`.
+
 ## Analiza wyników
 
 Katalog `analiza` zawiera kontrolę jakości pojedynczego przebiegu,
