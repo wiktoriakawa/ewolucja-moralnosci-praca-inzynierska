@@ -162,6 +162,26 @@ skali 50 zasoby pola dawały wejście najwyżej 0,1, a własne zasoby około 1;
 w konfiguracji KM4 używamy `skala_pol = 5.0` (c_max) i
 `skala_agentow = 50.0` (E0). Obecność sąsiada pozostaje wejściem 0/1.
 
+### Sonda sieci
+
+Na początku każdego pokolenia sonda ocenia sieci wszystkich agentów w 18
+standardowych sytuacjach dylematu oraz w 12 sytuacjach bez sąsiada. Używa
+skal i trybu wyboru akcji danego przebiegu. W `softmax` uśrednia
+prawdopodobieństwa, a w `argmax` przypisuje 1 wybranej akcji i 0 pozostałym.
+Sonda nie zużywa losowań i działa również z `zapis.dylematy = false`.
+
+- `agenci.csv` zawiera `s_dziel` i `s_kradnij`, czyli średnie skłonności
+  danego agenta do dzielenia i kradzieży w sytuacjach dylematu.
+- `pokolenia.csv` zawiera średnie populacji: `s_dziel`, `s_kradnij`,
+  `s_zbierz` i `s_ruch` w dylemacie oraz `sam_zbierz` i `sam_ruch` bez
+  sąsiada. Warianty `sam_zbierz_puste`, `sam_ruch_puste`, `sam_zbierz_pelne`
+  i `sam_ruch_pelne` rozdzielają sytuacje bez sąsiada według zasobów pola
+  **pod** agentem (odpowiednio 0 lub 3 jednostki w sytuacjach sondy).
+  Miary ruchu sumują prawdopodobieństwa czterech kierunków.
+
+Sonda uzupełnia współczynnik moralności `M`, oparty na decyzjach podjętych
+w trakcie symulacji.
+
 ## Uruchamianie serii
 
 Definicja serii łączy konfigurację bazową, wspólne wartości, warianty oraz

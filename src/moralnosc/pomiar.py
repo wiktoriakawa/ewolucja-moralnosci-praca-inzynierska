@@ -10,7 +10,19 @@ from dataclasses import dataclass, field
 import numpy as np
 from numpy.typing import NDArray
 
-from moralnosc.stan import DZIEL, KRADNIJ, LICZBA_AKCJI, PUSTE, SUKCES, Stan
+from moralnosc.sonda import POLE_PELNE, POLE_PUSTE, sonda, sytuacje_sondy
+from moralnosc.stan import (
+    DZIEL,
+    KRADNIJ,
+    LICZBA_AKCJI,
+    OBS_ZASOBY_POD,
+    PUSTE,
+    RUCH_N,
+    RUCH_W,
+    SUKCES,
+    ZBIERZ,
+    Stan,
+)
 
 
 PRZYCZYNA_ZYJE = 0
@@ -31,6 +43,52 @@ KOLUMNY_DYLEMATY = (
     "kwota_otrzymana",
 )
 
+KOLUMNY_SONDY_POKOLENIA = (
+    "s_dziel", "s_kradnij", "s_zbierz", "s_ruch",
+    "sam_zbierz", "sam_ruch",
+    "sam_zbierz_puste", "sam_ruch_puste", "sam_zbierz_pelne", "sam_ruch_pelne",
+)
+KOLUMNY_SONDY_AGENCI = ("s_dziel", "s_kradnij")
+
+
+@dataclass(eq=False, slots=True)
+class PomiarSondy:
+    """Średnie skłonności populacji i dwie skłonności każdego agenta."""
+
+    pokolenie: dict[str, float]
+    s_dziel: NDArray[np.float64]
+    s_kradnij: NDArray[np.float64]
+
+
+def zmierz_sonde(genomy: NDArray[np.float64], cfg: dict) -> PomiarSondy:
+    """Agreguje prawdopodobieństwa sondy z początkowych genomów pokolenia."""
+    dylemat, sam = sonda(genomy, cfg)
+    _, sytuacje_sam = sytuacje_sondy(cfg["ewolucja"]["E0"])
+    zasoby_pod = sytuacje_sam[:, OBS_ZASOBY_POD]
+    puste = zasoby_pod == POLE_PUSTE
+    pelne = zasoby_pod == POLE_PELNE
+    s_dziel = dylemat[:, :, DZIEL].mean(axis=1)
+    s_kradnij = dylemat[:, :, KRADNIJ].mean(axis=1)
+    ruch_dylemat = dylemat[:, :, RUCH_N : RUCH_W + 1].sum(axis=2)
+    ruch_sam = sam[:, :, RUCH_N : RUCH_W + 1].sum(axis=2)
+
+    return PomiarSondy(
+        pokolenie={
+            "s_dziel": float(s_dziel.mean()),
+            "s_kradnij": float(s_kradnij.mean()),
+            "s_zbierz": float(dylemat[:, :, ZBIERZ].mean()),
+            "s_ruch": float(ruch_dylemat.mean()),
+            "sam_zbierz": float(sam[:, :, ZBIERZ].mean()),
+            "sam_ruch": float(ruch_sam.mean()),
+            "sam_zbierz_puste": float(sam[:, puste, ZBIERZ].mean()),
+            "sam_ruch_puste": float(ruch_sam[:, puste].mean()),
+            "sam_zbierz_pelne": float(sam[:, pelne, ZBIERZ].mean()),
+            "sam_ruch_pelne": float(ruch_sam[:, pelne].mean()),
+        },
+        s_dziel=s_dziel,
+        s_kradnij=s_kradnij,
+    )
+
 
 @dataclass(eq=False, slots=True, kw_only=True)
 class Pomiar:
@@ -46,9 +104,10 @@ class Pomiar:
     pól, a ``kw_only=True`` wymaga podawania pól konstruktora z nazwami.
     """
 
-    # --- dane całego pokolenia ---
+    # --- pomiary na początku pokolenia ---
     # Średnia odległość euklidesowa między genomami na początku pokolenia.
     roznorodnosc: float
+    sonda: PomiarSondy | None = field(default=None, repr=False)
 
     # --- decyzje agentów w sytuacjach dylematu ---
     S: NDArray[np.int64]  # N, liczba intencji dzielenia
@@ -81,7 +140,9 @@ class Pomiar:
     zdarzenia: list[dict[str, object]] = field(repr=False)
 
 
-def pusty_pomiar(*, N: int, roznorodnosc: float = 0.0) -> Pomiar:
+def pusty_pomiar(
+    *, N: int, roznorodnosc: float = 0.0, sonda: PomiarSondy | None = None
+) -> Pomiar:
     """Tworzy pusty pomiar dla ``N`` agentów na początku pokolenia.
 
     Pole ``roznorodnosc`` przechowuje wartość obliczoną z genomów na początku
@@ -108,6 +169,7 @@ def pusty_pomiar(*, N: int, roznorodnosc: float = 0.0) -> Pomiar:
         przyczyna_smierci=np.full(N, PRZYCZYNA_ZYJE, dtype=np.int64),
         akcje_licznik=np.zeros(LICZBA_AKCJI, dtype=np.int64),
         zdarzenia=[],
+        sonda=sonda,
     )
 
 

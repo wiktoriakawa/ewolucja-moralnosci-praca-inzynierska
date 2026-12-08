@@ -11,6 +11,8 @@ import pandas as pd
 
 from moralnosc.pomiar import (
     KOLUMNY_DYLEMATY,
+    KOLUMNY_SONDY_AGENCI,
+    KOLUMNY_SONDY_POKOLENIA,
     PRZYCZYNA_KONIEC_POKOLENIA,
     PRZYCZYNA_WYCZERPANIE,
 )
@@ -192,9 +194,23 @@ def sprawdz_przebieg(
     dylematy: pd.DataFrame | None,
 ) -> list[dict[str, object]]:
     """Wykonuje kontrole jakości jednego przebiegu."""
+    # Przebiegi zapisane przed dodaniem sondy mają poprzedni schemat CSV.
+    sonda_obecna = (
+        any(kolumna in pokolenia for kolumna in KOLUMNY_SONDY_POKOLENIA)
+        or any(kolumna in agenci for kolumna in KOLUMNY_SONDY_AGENCI)
+    )
+    kolumny_pokolen = KOLUMNY_POKOLENIA
+    kolumny_agentow = KOLUMNY_AGENCI
+    if not sonda_obecna:
+        kolumny_pokolen = tuple(
+            k for k in KOLUMNY_POKOLENIA if k not in KOLUMNY_SONDY_POKOLENIA
+        )
+        kolumny_agentow = tuple(
+            k for k in KOLUMNY_AGENCI if k not in KOLUMNY_SONDY_AGENCI
+        )
     wyniki = [
-        _sprawdz_kolumny("pokolenia", pokolenia, KOLUMNY_POKOLENIA),
-        _sprawdz_kolumny("agenci", agenci, KOLUMNY_AGENCI),
+        _sprawdz_kolumny("pokolenia", pokolenia, kolumny_pokolen),
+        _sprawdz_kolumny("agenci", agenci, kolumny_agentow),
     ]
     if dylematy is not None:
         wyniki.append(_sprawdz_kolumny("dylematy", dylematy, KOLUMNY_DYLEMATY))
@@ -230,8 +246,8 @@ def sprawdz_przebieg(
     maksymalna_kradziez = float(cfg["koszty"]["x"])
 
     brakujace = (
-        int(pokolenia[list(KOLUMNY_POKOLENIA)].isna().sum().sum())
-        + int(agenci[list(KOLUMNY_AGENCI)].isna().sum().sum())
+        int(pokolenia[list(kolumny_pokolen)].isna().sum().sum())
+        + int(agenci[list(kolumny_agentow)].isna().sum().sum())
     )
     if dylematy is not None:
         brakujace += int(dylematy[list(KOLUMNY_DYLEMATY)].isna().sum().sum())

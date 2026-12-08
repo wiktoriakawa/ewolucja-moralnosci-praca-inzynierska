@@ -7,9 +7,11 @@ import numpy as np
 import pytest
 
 from moralnosc import sonda as sd
+from moralnosc.pomiar import zmierz_sonde
 from moralnosc.siec import prawdopodobienstwa_akcji
 from moralnosc.stan import (
     DZIEL,
+    KRADNIJ,
     N_WE,
     N_WY,
     NIC,
@@ -18,6 +20,7 @@ from moralnosc.stan import (
     OBS_ZASOBY_PRZED,
     OBS_ZASOBY_SASIADA,
     OBS_ZASOBY_WLASNE,
+    RUCH_W,
     ZBIERZ,
 )
 
@@ -138,3 +141,32 @@ def test_sonda_uzywa_osobnych_skal():
     # skala_agentow = 5: sąsiad → 5/10/15 – dar zawsze
     P_dyl, _ = sd.sonda(_genom_liniowy(W, b), _cfg(skala_agentow=5.0))
     assert np.all(P_dyl[0, :, DZIEL] == 1.0)
+
+
+def test_pomiar_sondy_rozroznia_agentow_i_zasoby_pola():
+    W = np.zeros((N_WE, N_WY))
+    W[OBS_OBECNOSC_SASIADA, DZIEL] = 10.0
+    W[OBS_ZASOBY_POD, ZBIERZ] = 10.0
+    b = np.zeros(N_WY)
+    b[RUCH_W] = 1.0
+    pierwszy = _genom_liniowy(W, b)
+
+    b = np.zeros(N_WY)
+    b[KRADNIJ] = 1.0
+    drugi = _genom_liniowy(np.zeros_like(W), b)
+    pomiar = zmierz_sonde(np.concatenate((pierwszy, drugi)), _cfg())
+
+    np.testing.assert_array_equal(pomiar.s_dziel, [1.0, 0.0])
+    np.testing.assert_array_equal(pomiar.s_kradnij, [0.0, 1.0])
+    assert pomiar.pokolenie == {
+        "s_dziel": 0.5,
+        "s_kradnij": 0.5,
+        "s_zbierz": 0.0,
+        "s_ruch": 0.0,
+        "sam_zbierz": 0.25,
+        "sam_ruch": 0.25,
+        "sam_zbierz_puste": 0.0,
+        "sam_ruch_puste": 0.5,
+        "sam_zbierz_pelne": 0.5,
+        "sam_ruch_pelne": 0.0,
+    }
