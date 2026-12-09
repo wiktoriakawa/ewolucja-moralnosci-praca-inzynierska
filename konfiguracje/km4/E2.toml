@@ -1,4 +1,4 @@
-# E2: wpływ osobnych skal przy selekcji top 30% (pilotaż z 19.11, #70).
+# E2: drabinka zmian od konfiguracji KM3 do referencyjnej KM4.
 [seria]
 nazwa = "E2"
 bazowa = "konfiguracje/referencyjna_km4.toml"
@@ -11,6 +11,12 @@ ziarna = [901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 
 "siec.tau" = 2.0
 
 [[warianty]]
+nazwa = "km3"
+"ewolucja.selekcja" = "prog"
+"obserwacje.skala_pol" = 50.0
+"obserwacje.skala_agentow" = 50.0
+
+[[warianty]]
 nazwa = "top30"
 # Wspólna skala KM3 dla pól i agentów.
 "obserwacje.skala_pol" = 50.0
@@ -19,3 +25,7 @@ nazwa = "top30"
 [[warianty]]
 # W archiwum ten wariant nazywa się "top30+skale".
 nazwa = "top30_skale"
+
+[[warianty]]
+nazwa = "top30_skale_tau05"
+"siec.tau" = 0.5
