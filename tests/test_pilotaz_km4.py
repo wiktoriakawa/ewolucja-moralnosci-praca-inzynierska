@@ -76,17 +76,23 @@ def test_warianty_wrazliwosci_km4():
     bazowa = seria.wczytaj_baze(KATALOG_REPO / definicja.bazowa)
     plany = seria.rozwin_serie(definicja)
     oczekiwane = {
-        "tau1": (1.0, 0.4, 1.0, 0.5), "k8_tau1": (1.0, 0.4, 8.0, 0.5),
-        "p1_tau1": (1.0, 0.4, 1.0, 1.0), "sigma02": (0.5, 0.2, 1.0, 0.5),
+        "tau1": (1.0, 0.4, 1.0, 0.5, "top", 5.0, 50.0),
+        "k8_tau1": (1.0, 0.4, 8.0, 0.5, "top", 5.0, 50.0),
+        "p1_tau1": (1.0, 0.4, 1.0, 1.0, "top", 5.0, 50.0),
+        "sigma02": (0.5, 0.2, 1.0, 0.5, "top", 5.0, 50.0),
+        "bez_top": (0.5, 0.4, 1.0, 0.5, "prog", 5.0, 50.0),
+        "bez_skal": (0.5, 0.4, 1.0, 0.5, "top", 50.0, 50.0),
+        "tau2": (2.0, 0.4, 1.0, 0.5, "top", 5.0, 50.0),
     }
-    assert len(plany) == 64
+    assert len(plany) == 112
     assert set(definicja.ziarna) == set(range(901, 917))
     for plan in plany:
         cfg = seria.zbuduj_konfiguracje(definicja, plan, bazowa)
         assert cfg["przebieg"]["pokolenia"] == 80
         assert cfg["zapis"]["dylematy"] is False
         assert (
-            cfg["siec"]["tau"], cfg["ewolucja"]["sigma"], cfg["koszty"]["k_dar"], cfg["koszty"]["p"]
+            cfg["siec"]["tau"], cfg["ewolucja"]["sigma"], cfg["koszty"]["k_dar"], cfg["koszty"]["p"],
+            cfg["ewolucja"]["selekcja"], cfg["obserwacje"]["skala_pol"], cfg["obserwacje"]["skala_agentow"],
         ) == oczekiwane[plan.wariant.nazwa]
 
 
@@ -97,16 +103,25 @@ def test_warianty_wrazliwosci_km4():
         ("licznik", 1, "K: rozbieżność w pokoleniu 0"),
         ("roznorodnosc", 1, "roznorodnosc: rozbieżność w pokoleniu 0"),
         ("brak", 1, "niezgodna lista pokoleń"),
+        ("brak_ziarna", 1, "niezgodna lista pokoleń"),
         ("duplikat", 2, "powtórzone pokolenie"),
+        ("tau1", 0, "OK (1 pokoleń)"),
+        ("sigma02", 0, "OK (1 pokoleń)"),
+        ("dodatkowy_wariant", 0, "brak w archiwum – pominięto"),
+        ("brak_wspolnych", 2, "brak wspólnych wariantów"),
     ],
 )
 def test_porownanie_pilotazu(tmp_path, capsys, zmiana, kod, opis):
     katalog = tmp_path / "E2_top30_skale_z901"
     katalog.mkdir()
-    pd.DataFrame([{
-        "id": katalog.name, "wariant": "top30_skale", "ziarno": 901,
+    wariant = zmiana if zmiana in {"tau1", "sigma02"} else "top30_skale"
+    statusy = [{
+        "id": katalog.name, "wariant": wariant, "ziarno": 901,
         "status": "zakonczony", "katalog": str(katalog),
-    }]).to_csv(tmp_path / "status.csv", index=False)
+    }]
+    if zmiana == "dodatkowy_wariant":
+        statusy.append({**statusy[0], "id": "E2_km3_z901", "wariant": "km3"})
+    pd.DataFrame(statusy).to_csv(tmp_path / "status.csv", index=False)
     (katalog / "konfiguracja.json").write_text(
         json.dumps({"konfiguracja": {"przebieg": {"pokolenia": 1}}}), encoding="utf-8"
     )
@@ -114,7 +129,10 @@ def test_porownanie_pilotazu(tmp_path, capsys, zmiana, kod, opis):
             "S": 2, "K": 5, "D": 16, "roznorodnosc": 0.5}
     pd.DataFrame([dane]).to_csv(katalog / "pokolenia.csv", index=False)
 
-    stary = {**dane, "wariant": "top30+skale", "ziarno": 901}
+    nazwa_archiwalna = {
+        "tau1": "pelny-tau1", "sigma02": "pelny-sigma0.2", "brak_wspolnych": "obcy",
+    }.get(zmiana, "top30+skale")
+    stary = {**dane, "wariant": nazwa_archiwalna, "ziarno": 901}
     stary["zywi"] = stary.pop("zywi_koniec")
     stary["rodzice"] = stary.pop("zakwalifikowani")
     stary["rho"] = stary.pop("roznorodnosc") + 1e-14
@@ -124,6 +142,8 @@ def test_porownanie_pilotazu(tmp_path, capsys, zmiana, kod, opis):
         stary["rho"] += 1e-6
     elif zmiana == "brak":
         stary["pokolenie"] = 1
+    elif zmiana == "brak_ziarna":
+        stary["ziarno"] = 902
     archiwum = tmp_path / "E2.csv"
     wiersze = [stary, {**stary, "pokolenie": 2}]
     if zmiana == "duplikat":
@@ -133,3 +153,5 @@ def test_porownanie_pilotazu(tmp_path, capsys, zmiana, kod, opis):
     assert main([str(tmp_path), str(archiwum)]) == kod
     komunikaty = capsys.readouterr()
     assert opis in komunikaty.out + komunikaty.err
+    if zmiana == "dodatkowy_wariant":
+        assert "OK (1 pokoleń)" in komunikaty.out

@@ -79,3 +79,27 @@ def test_bootstrap_laczy_te_same_ziarna_i_raportuje_kierunki(monkeypatch):
     assert (wynik["pary"], wynik["dodatnie"], wynik["ujemne"], wynik["bez_zmian"]) == (3, 1, 1, 1)
     assert (wynik["kierunek_sredniej"], wynik["zgodne_z_kierunkiem"]) == ("wzrost", 1)
     assert wynik["pu95_dol"] < 0 < wynik["pu95_gora"]
+
+
+def test_bootstrap_nie_zalezy_od_kolejnosci_porownan(monkeypatch):
+    porownania = (("E3", "p1", "E3", "p0"), ("E3", "p0.5", "E3", "p0"))
+    dane = pd.DataFrame(
+        [
+            ("E3", wariant, ziarno, miara)
+            for wariant, wartosci in (
+                ("p0", np.zeros(16)),
+                ("p1", np.linspace(0.1, 0.9, 16)),
+                ("p0.5", np.linspace(0.05, 0.7, 16) ** 2),
+            )
+            for ziarno, miara in zip(range(901, 917), wartosci, strict=True)
+        ],
+        columns=["seria", "wariant", "ziarno", "K_D"],
+    )
+
+    monkeypatch.setattr(wstepne, "LICZBA_PROB_BOOTSTRAP", 251)
+    monkeypatch.setattr(wstepne, "POROWNANIA", {"E3": porownania})
+    pierwszy = wstepne.porownaj_pary(dane).set_index("wariant").sort_index()
+    monkeypatch.setattr(wstepne, "POROWNANIA", {"E3": tuple(reversed(porownania))})
+    drugi = wstepne.porownaj_pary(dane).set_index("wariant").sort_index()
+
+    pd.testing.assert_frame_equal(pierwszy, drugi)
