@@ -1,0 +1,21 @@
+# E2: wpływ osobnych skal przy selekcji top 30% (pilotaż z 19.11, #70).
+[seria]
+nazwa = "E2"
+bazowa = "konfiguracje/referencyjna_km4.toml"
+katalog = "wyniki/KM4/E2"
+ziarna = [901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 915, 916]
+
+[stale]
+"przebieg.pokolenia" = 40
+"zapis.dylematy" = false
+"siec.tau" = 2.0
+
+[[warianty]]
+nazwa = "top30"
+# Wspólna skala KM3 dla pól i agentów.
+"obserwacje.skala_pol" = 50.0
+"obserwacje.skala_agentow" = 50.0
+
+[[warianty]]
+# W archiwum ten wariant nazywa się "top30+skale".
+nazwa = "top30_skale"

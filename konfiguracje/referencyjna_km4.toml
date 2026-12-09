@@ -1,0 +1,60 @@
+# Konfiguracja referencyjna KM4. Pozostałe wartości pochodzą z KM3.
+
+[przebieg]
+ziarno = 801
+pokolenia = 500
+kroki = 300
+
+[plansza]
+H = 64
+W = 64
+
+[populacja]
+N = 200
+
+[zasoby]
+c_min = 1.0
+c_max = 5.0
+# Wybór z K2b.
+alfa = 0.95
+
+[obserwacje]
+# Wybór z K1.
+skala = 50.0
+# Decyzja 2 z #64: zasoby pól dzielimy przez c_max, a zasoby agentów przez E0.
+skala_pol = 5.0
+skala_agentow = 50.0
+
+[koszty]
+m = 1.0
+ruch = 0.0
+s = 2.0
+# Decyzja 4 z #64: bazowo odbiorca otrzymuje tyle, ile dawca przekazuje.
+k_dar = 1.0
+c_k = 1.0
+p = 0.5
+x = 5.0
+
+[siec]
+tryb = "softmax"
+# Decyzja 3 z #64: temperatura softmax dla konfiguracji referencyjnej KM4.
+tau = 0.5
+h = 8
+
+[ewolucja]
+# Decyzja 1 z #64: rodzicami są najbogatsi żywi agenci, z uwzględnieniem remisów.
+selekcja = "top"
+q = 0.3
+# Próg z K2b pozostaje dostępny po przełączeniu reguły na "prog".
+T = 40.0
+E0 = 50.0
+# Wybór z K3: r = 3/L dla L = 120.
+r = 0.025
+sigma = 0.4
+w_max = 4.0
+# Wybór z K4.
+R = 2
+
+[zapis]
+# Osobny katalog dla wyników KM4.
+katalog = "wyniki/referencyjna_km4"

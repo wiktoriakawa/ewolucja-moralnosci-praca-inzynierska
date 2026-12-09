@@ -1,0 +1,41 @@
+# E4: mnożnik daru i promień narodzin (pilotaż z 19.11, #70).
+[seria]
+nazwa = "E4"
+bazowa = "konfiguracje/referencyjna_km4.toml"
+katalog = "wyniki/KM4/E4"
+ziarna = [901, 902, 903, 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 915, 916]
+
+[stale]
+"przebieg.pokolenia" = 80
+"zapis.dylematy" = false
+
+[[warianty]]
+nazwa = "k2_R2"
+"koszty.k_dar" = 2.0
+"ewolucja.R" = 2
+
+[[warianty]]
+nazwa = "k4_R2"
+"koszty.k_dar" = 4.0
+"ewolucja.R" = 2
+
+[[warianty]]
+nazwa = "k8_R2"
+"koszty.k_dar" = 8.0
+"ewolucja.R" = 2
+
+[[warianty]]
+nazwa = "k1_R63"
+"koszty.k_dar" = 1.0
+"ewolucja.R" = 63
+
+[[warianty]]
+nazwa = "k8_R63"
+"koszty.k_dar" = 8.0
+"ewolucja.R" = 63
+
+[[warianty]]
+nazwa = "k8_R2_tau2"
+"koszty.k_dar" = 8.0
+"ewolucja.R" = 2
+"siec.tau" = 2.0
