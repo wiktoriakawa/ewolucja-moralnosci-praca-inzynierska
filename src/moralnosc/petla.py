@@ -45,6 +45,7 @@ from moralnosc.stan import (
 # Typ funkcji wywoływanej po zakończeniu każdego pokolenia. Konkretną
 # funkcję, np. zapisującą wyniki do CSV, przekazujemy jako `po_pokoleniu`.
 ObslugaPokolenia = Callable[[Stan, Pomiar, NDArray[np.bool_], bool], None]
+ObslugaKlatki = Callable[[Stan, NDArray[np.int64] | None, Pomiar | None], None]
 
 
 def _cel_nadal_przed(stan: Stan, i: int, cel: int) -> bool:
@@ -121,6 +122,7 @@ def krok(
     rng: np.random.Generator,
     *,
     pomiar: Pomiar | None = None,
+    po_klatce: ObslugaKlatki | None = None,
 ) -> bool:
     """Wykonuje jeden krok symulacji i zwraca, czy któryś agent przeżył.
 
@@ -170,6 +172,8 @@ def krok(
     usun_martwych(stan, martwi)
     odrost(stan, cfg["zasoby"]["alfa"])
     stan.krok += 1
+    if po_klatce is not None:
+        po_klatce(stan, akcje, pomiar)
     return bool(stan.zywy.any())
 
 
@@ -177,6 +181,8 @@ def wykonaj_pokolenie(
     stan: Stan,
     cfg: dict,
     rng: np.random.Generator,
+    *,
+    po_klatce: ObslugaKlatki | None = None,
 ) -> tuple[Pomiar, NDArray[np.bool_], bool, bool]:
     """Wykonuje jedno pokolenie i przygotowuje dane do zapisu.
 
@@ -184,6 +190,10 @@ def wykonaj_pokolenie(
     wariantu awaryjnego oraz informację, czy ktoś dożył końca pokolenia.
     Po wymarciu maska rodziców jest pusta, a wariant awaryjny ma wartość
     ``False``.
+
+    Opcjonalne ``po_klatce`` dostaje stan do odczytu przed pierwszym krokiem
+    (bez decyzji) i po każdym pełnym kroku (z tablicą wybranych akcji).
+    Otrzymuje też narastający pomiar bieżącego pokolenia.
     """
     stan.krok = 0
     pomiar = pusty_pomiar(
@@ -192,8 +202,10 @@ def wykonaj_pokolenie(
         sonda=zmierz_sonde(stan.genomy, cfg),
     )
 
+    if po_klatce is not None:
+        po_klatce(stan, None, pomiar)
     for _ in range(cfg["przebieg"]["kroki"]):
-        if not krok(stan, cfg, rng, pomiar=pomiar):
+        if not krok(stan, cfg, rng, pomiar=pomiar, po_klatce=po_klatce):
             pusta_maska = np.zeros(stan.zywy.shape, dtype=np.bool_)
             return pomiar, pusta_maska, False, False
 
@@ -212,12 +224,14 @@ def uruchom_przebieg(
     cfg: dict,
     *,
     po_pokoleniu: ObslugaPokolenia | None = None,
+    po_klatce: ObslugaKlatki | None = None,
 ) -> Stan:
     """Uruchamia kolejne pokolenia jednego deterministycznego przebiegu.
 
     Opcjonalna funkcja ``po_pokoleniu`` otrzymuje stan przed utworzeniem
     potomków, pomiar, maskę rodziców i informację o wariancie awaryjnym.
     Callback może służyć do przyrostowego zapisu wyników po pokoleniu.
+    ``po_klatce`` służy do odczytu stanu przed ruchem i po pełnych krokach.
     Przebieg kończy się po zadanej liczbie pokoleń albo po wymarciu.
     """
     rng = np.random.default_rng(cfg["przebieg"]["ziarno"])
@@ -225,7 +239,9 @@ def uruchom_przebieg(
     liczba_pokolen = cfg["przebieg"]["pokolenia"]
 
     for numer_pokolenia in range(liczba_pokolen):
-        pomiar, maska, awaryjny, przetrwal = wykonaj_pokolenie(stan, cfg, rng)
+        pomiar, maska, awaryjny, przetrwal = wykonaj_pokolenie(
+            stan, cfg, rng, po_klatce=po_klatce
+        )
 
         if po_pokoleniu is not None:
             po_pokoleniu(stan, pomiar, maska, awaryjny)
