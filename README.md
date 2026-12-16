@@ -48,6 +48,7 @@ Najważniejsze elementy planowane w KM3:
 - NumPy;
 - pandas do kontroli jakości i analizy danych;
 - Matplotlib do tworzenia wykresów;
+- Pillow do zapisu animacji GIF;
 - pytest do uruchamiania testów.
 
 Projekt został lokalnie sprawdzony z użyciem:
@@ -56,6 +57,7 @@ Projekt został lokalnie sprawdzony z użyciem:
 - NumPy 2.5.4;
 - pandas 3.1.0;
 - Matplotlib 3.11.2;
+- Pillow 13.0.0;
 - pytest 9.1.1.
 
 ## Przygotowanie środowiska
@@ -181,6 +183,23 @@ Sonda nie zużywa losowań i działa również z `zapis.dylematy = false`.
 
 Sonda uzupełnia współczynnik moralności `M`, oparty na decyzjach podjętych
 w trakcie symulacji.
+
+### Animacja ruchu agentów
+
+Wybierz numery pokoleń liczone od zera i ustaw w pliku TOML nowy lub pusty
+katalog `zapis.katalog`.
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m moralnosc przebieg konfiguracje/referencyjna_km4.toml --animuj-pokolenia 0 5 20 --fps 20
+```
+
+W podkatalogu `animacje/` powstaje osobny GIF dla każdego wybranego
+i osiągniętego pokolenia. GIF zawiera klatkę początkową oraz klatkę po
+każdym kroku, także po kroku zakończonym wymarciem. Jasność pól oznacza
+ilość zasobów, a kolor żywego agenta oznacza akcję wybraną w danym kroku.
+Obok liczby żywych widać liczbę udanych darów i kradzieży od początku pokolenia.
+Domyślne tempo odtwarzania to 20 klatek na sekundę.
 
 ## Uruchamianie serii
 
