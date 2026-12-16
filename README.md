@@ -82,6 +82,44 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
+## Uruchamianie symulacji w oknie
+
+Po przygotowaniu środowiska `.venv` otwórz dwuklikiem plik startowy
+w katalogu głównym repozytorium:
+
+- **Windows** — `uruchom_gui.cmd`.
+- **macOS** — `uruchom_gui.command`.
+- **Linux** — `uruchom_gui.desktop`. Jeśli menedżer plików wymaga zaufania
+  do skrótu, wybierz **Zezwól na uruchamianie** lub odpowiednik tej opcji.
+  Obsługa skrótów `.desktop` zależy od środowiska graficznego.
+
+Możesz też uruchomić GUI z terminala w katalogu głównym repozytorium.
+
+```powershell
+# Windows PowerShell
+$env:PYTHONPATH = "src"
+.\.venv\Scripts\python.exe -m moralnosc.gui
+```
+
+```bash
+# macOS i Linux
+PYTHONPATH=src .venv/bin/python -m moralnosc.gui
+```
+
+Na macOS i Linuksie potrzebny jest Python z obsługą Tkintera.
+Możesz to sprawdzić poleceniem `.venv/bin/python -m tkinter`.
+
+Okno startuje z konfiguracją referencyjną KM4. Najczęściej zmieniane parametry są
+na karcie **Podstawowe**, a ustawienia sieci, selekcji i kosztów znajdziesz
+na karcie **Zaawansowane**.
+
+Aby zapisać animacje, zaznacz **Zapisuj animacje GIF** i podaj numery
+pokoleń oddzielone przecinkiem lub spacją, np. `0, 10, 49`. Numeracja
+zaczyna się od zera. Przycisk **Uruchom** zapisuje konfigurację
+i uruchamia symulację w tle. Każdy przebieg dostaje osobny folder
+w `wyniki/gui/` z plikiem `przebieg.toml`, logiem i podfolderem `dane/`.
+W Windows można z okna otworzyć folder wyników albo wybrać utworzony GIF.
+
 ## Uruchamianie przebiegu
 
 Program przyjmuje ścieżkę do pliku konfiguracyjnego TOML. Katalog wyników

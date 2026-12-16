@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Ewolucja moralności
+Exec=python3 -c "import os, sys; from pathlib import Path; from urllib.parse import urlparse; from urllib.request import url2pathname; p = sys.argv[1] if len(sys.argv) > 1 else ''; p or sys.exit('Otworz skrot z katalogu repozytorium.'); katalog = Path(url2pathname(urlparse(p).path) if p.startswith('file:') else p).parent; os.execv('/bin/sh', ['sh', str(katalog / 'uruchom_gui.command')])" %k
+Terminal=true
