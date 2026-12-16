@@ -26,3 +26,16 @@ nazwa = "p1_tau1"
 [[warianty]]
 nazwa = "sigma02"
 "ewolucja.sigma" = 0.2
+
+[[warianty]]
+nazwa = "bez_top"
+"ewolucja.selekcja" = "prog"
+
+[[warianty]]
+nazwa = "bez_skal"
+"obserwacje.skala_pol" = 50.0
+"obserwacje.skala_agentow" = 50.0
+
+[[warianty]]
+nazwa = "tau2"
+"siec.tau" = 2.0

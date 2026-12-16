@@ -1,4 +1,4 @@
-"""Porównanie pokoleń serii E2–E4 z archiwalnym pilotażem KM4."""
+"""Porównanie pokoleń KM4 z archiwalnym pilotażem i ablacją."""
 
 import argparse
 import json
@@ -12,10 +12,15 @@ import pandas as pd
 LICZNIKI = ("zywi_koniec", "zakwalifikowani", "S", "K", "D")
 SONDA_PILOTAZU = ("s_dziel", "s_kradnij", "s_zbierz", "s_ruch", "sam_zbierz", "sam_ruch")
 TOLERANCJA_FLOAT = 1e-12
+NAZWY_ARCHIWALNE = {
+    "top30+skale": "top30_skale",
+    "pelny-tau1": "tau1",
+    "pelny-sigma0.2": "sigma02",
+}
 
 
-def porownaj_serie(katalog: Path, archiwum: Path) -> list[tuple[str, int, list[str]]]:
-    """Zwraca porównane pokolenia i wykryte rozbieżności dla każdego przebiegu."""
+def porownaj_serie(katalog: Path, archiwum: Path) -> list[tuple[str, int | None, list[str]]]:
+    """Zwraca liczbę porównanych pokoleń (None przy pominięciu) i rozbieżności."""
     statusy = pd.read_csv(katalog / "status.csv", usecols=["id", "wariant", "ziarno", "status", "katalog"])
     if statusy.empty or not statusy["status"].eq("zakonczony").all():
         raise ValueError("status.csv musi zawierać wyłącznie zakończone przebiegi")
@@ -30,15 +35,21 @@ def porownaj_serie(katalog: Path, archiwum: Path) -> list[tuple[str, int, list[s
     if brakujace:
         raise ValueError(f"{archiwum.name}: brak kolumn {', '.join(sorted(brakujace))}")
 
-    # Nazwa archiwalnego wariantu E2 zawiera znak niedozwolony w trybie serii.
-    pilotaz["wariant"] = pilotaz["wariant"].replace({"top30+skale": "top30_skale"})
+    pilotaz["wariant"] = pilotaz["wariant"].replace(NAZWY_ARCHIWALNE)
     if pilotaz.duplicated(klucze).any():
         raise ValueError(f"{archiwum.name}: powtórzone pokolenie dla wariantu i ziarna")
+
+    warianty_archiwalne = set(pilotaz["wariant"])
+    if not warianty_archiwalne.intersection(statusy["wariant"]):
+        raise ValueError(f"{archiwum.name}: brak wspólnych wariantów do porównania")
 
     miary_float = ["roznorodnosc", *(nazwa for nazwa in SONDA_PILOTAZU if nazwa in pilotaz)]
     kolumny = ["pokolenie", *LICZNIKI, *miary_float]
     wyniki = []
     for status in statusy.itertuples(index=False):
+        if status.wariant not in warianty_archiwalne:
+            wyniki.append((status.id, None, []))
+            continue
         katalog_przebiegu = Path(status.katalog)
         with (katalog_przebiegu / "konfiguracja.json").open(encoding="utf-8") as plik:
             limit = json.load(plik)["konfiguracja"]["przebieg"]["pokolenia"]
@@ -73,9 +84,9 @@ def porownaj_serie(katalog: Path, archiwum: Path) -> list[tuple[str, int, list[s
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Porównaj serię E2, E3 lub E4 z pilotażem KM4.")
+    parser = argparse.ArgumentParser(description="Porównaj serię KM4 z pilotażem lub ablacją.")
     parser.add_argument("katalog", type=Path, help="katalog serii z plikiem status.csv")
-    parser.add_argument("archiwum", type=Path, help="archiwalny plik E2.csv, E3.csv lub E4.csv")
+    parser.add_argument("archiwum", type=Path, help="archiwalny CSV z danymi pokoleń")
     args = parser.parse_args(argv)
     try:
         wyniki = porownaj_serie(args.katalog, args.archiwum)
@@ -83,7 +94,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Błąd porównania: {blad}", file=sys.stderr)
         return 2
     for identyfikator, pokolenia, bledy in wyniki:
-        opis = ", ".join(bledy) if bledy else f"OK ({pokolenia} pokoleń)"
+        if pokolenia is None:
+            opis = "brak w archiwum – pominięto"
+        else:
+            opis = ", ".join(bledy) if bledy else f"OK ({pokolenia} pokoleń)"
         print(f"{identyfikator}: {opis}")
     return int(any(bledy for _, _, bledy in wyniki))
 

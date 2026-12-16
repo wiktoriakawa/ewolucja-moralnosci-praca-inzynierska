@@ -1,6 +1,7 @@
 """Kontrola i analiza eksperymentów wstępnych KM4."""
 
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import sys
@@ -57,6 +58,9 @@ POROWNANIA = {
         ("wrazliwosc", "k8_tau1", "E4", "k8_R2"),
         ("wrazliwosc", "p1_tau1", "E3", "p1"),
         ("wrazliwosc", "sigma02", "E3", "p0.5"),
+        ("E3", "p0.5", "wrazliwosc", "bez_top"),
+        ("E3", "p0.5", "wrazliwosc", "bez_skal"),
+        ("E3", "p0.5", "wrazliwosc", "tau2"),
     ),
 }
 
@@ -185,7 +189,6 @@ def porownaj_pary(miary: pd.DataFrame) -> pd.DataFrame:
     po_wariancie = miary.set_index(["seria", "wariant", "ziarno"]).sort_index()
     if not po_wariancie.index.is_unique:
         raise ValueError("Powtórzona para wariant–ziarno w tej samej serii")
-    rng = np.random.default_rng(0)
     rekordy = []
     for eksperyment, zestaw in POROWNANIA.items():
         for seria, wariant, seria_ref, odniesienie in zestaw:
@@ -197,6 +200,10 @@ def porownaj_pary(miary: pd.DataFrame) -> pd.DataFrame:
                 n = len(wartosci)
                 dol, gora, srednia = np.nan, np.nan, np.nan
                 if n:
+                    # Stałe ziarno dla danej pary i miary, niezależne od kolejności raportu.
+                    klucz = "|".join((seria, wariant, seria_ref, odniesienie, nazwa))
+                    ziarno_bootstrapu = int.from_bytes(sha256(klucz.encode("utf-8")).digest(), "big")
+                    rng = np.random.default_rng(ziarno_bootstrapu)
                     probki = rng.choice(wartosci, size=(LICZBA_PROB_BOOTSTRAP, n), replace=True)
                     dol, gora = np.percentile(probki.mean(axis=1), [2.5, 97.5])
                     srednia = wartosci.mean()
@@ -284,6 +291,9 @@ def _materialy_serii(warianty: pd.DataFrame, pary: pd.DataFrame, katalog: Path) 
             os.set_yticks(y, napisy.str.replace("_", " ", regex=False))
             os.set_title(tytul)
             os.set_xlabel("Różnica i 95% przedział bootstrap")
+            if nazwa == "zasoby_zywych":
+                os.set_xscale("symlog", linthresh=10)
+                os.set_xlabel("Różnica i 95% przedział bootstrap (skala symlog)")
             os.grid(axis="y", alpha=0.15)
         osie[0].invert_yaxis()
         fig.savefig(katalog / f"{seria}_efekty.pdf")

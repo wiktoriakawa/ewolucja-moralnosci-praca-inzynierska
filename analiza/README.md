@@ -271,7 +271,8 @@ pakietu `booktabs`.
 
 E2 używa pokoleń 30–39, a E3, E4 i wrażliwość pokoleń 70–79. Pary
 dobieramy po ziarnie i losujemy 10 000 prób bootstrap ze zwracaniem
-z różnic w parach (ziarno bootstrapu 0). Średnie różnice i przedziały są
+z różnic w parach. Każde porównanie i każda miara mają stałe ziarno
+bootstrapu wyznaczane z nazw obu wariantów i miary. Średnie różnice i przedziały są
 w jednostkach miary, więc różnica udziału 0,10 oznacza 10 p.p. Zgodność
 kierunku to liczba par o znaku zgodnym ze średnią różnicą.
 
@@ -282,6 +283,22 @@ zostają wszystkie ziarna, z zerem żywych w pokoleniach po wymarciu.
 Miary zachowania korzystają z ziaren, które dożyły końca. Przy braku
 dylematów S/D, K/D i M pozostają nieokreślone.
 
-Porównanie z pilotażem z 19 listopada używa wariantów z #70.
-Wyniki wrażliwości z tej analizy są podstawą do osobnego porównania
-z archiwalnym podsumowaniem ablacji z 25 listopada.
+Różnice `zywi_p0` są zerowe, gdy warianty różnią się wyłącznie selekcją,
+promieniem narodzin lub siłą mutacji. Te parametry zaczynają działać
+przy tworzeniu następnego pokolenia. W porównaniach `bez_top`,
+`bez_skal` i `tau2` odejmujemy wynik uproszczonego wariantu od
+pełnej konfiguracji KM4, czyli `E3/p0.5`.
+
+Do sprawdzenia zgodności z ablacją z 25 listopada użyj pliku CSV
+z danymi poszczególnych pokoleń z archiwum
+`asystent/Lab04/ablacja_2026-11-25/`. Skrypt rozpoznaje archiwalne
+nazwy `pelny-tau1` i `pelny-sigma0.2` jako `tau1` i `sigma02`.
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m analiza.zgodnosc_pilotazu wyniki/KM4/wrazliwosc "sciezka/do/archiwum/plik_z_pokoleniami.csv"
+```
+
+```bash
+PYTHONPATH=src python -m analiza.zgodnosc_pilotazu wyniki/KM4/wrazliwosc "sciezka/do/archiwum/plik_z_pokoleniami.csv"
+```
