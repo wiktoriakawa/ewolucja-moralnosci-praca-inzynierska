@@ -86,10 +86,10 @@ KROTKIE_NAZWY = {
 
 
 def miary_przebiegu(
-    pokolenia: pd.DataFrame, agenci: pd.DataFrame, limit_pokolen: int
+    pokolenia: pd.DataFrame, agenci: pd.DataFrame, limit_pokolen: int, okno: int = OKNO
 ) -> dict[str, float]:
-    """Liczy miary dla jednego ziarna w ostatnich dziesięciu planowanych pokoleniach."""
-    planowane_okno = range(limit_pokolen - OKNO, limit_pokolen)
+    """Liczy miary dla jednego ziarna w ostatnich `okno` planowanych pokoleniach."""
+    planowane_okno = range(limit_pokolen - okno, limit_pokolen)
     pokolenia = pokolenia.set_index("pokolenie").sort_index()
     wymarcie = bool(pokolenia["zywi_koniec"].iloc[-1] == 0)
     # Po wymarciu w planowanych pokoleniach pozostaje zero żywych i rodziców.
@@ -132,21 +132,32 @@ def miary_przebiegu(
     return miary
 
 
-def wczytaj_miary(katalog: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
-    """Wczytuje wszystkie planowane przebiegi i zwraca jedno podsumowanie na ziarno."""
+def wczytaj_miary(
+    katalog: Path,
+    katalog_konfiguracji: Path = KATALOG_KONFIGURACJI,
+    limity: dict[str, int] = POKOLENIA,
+    ziarna: set[int] = ZIARNA,
+    okno: int = OKNO,
+) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
+    """Wczytuje wszystkie planowane przebiegi i zwraca jedno podsumowanie na ziarno.
+
+    `limity` to liczba pokoleń każdej serii; przebieg niezaliczony w kontroli jakości nie ma miar.
+    """
     miary, kontrole = [], []
     metadane = {}
-    for seria, limit in POKOLENIA.items():
-        definicja = wczytaj_serie(KATALOG_KONFIGURACJI / f"{seria}.toml")
+    for seria, limit in limity.items():
+        definicja = wczytaj_serie(katalog_konfiguracji / f"{seria}.toml")
         plany = rozwin_serie(definicja)
         folder = katalog / seria
         status = pd.read_csv(folder / "status.csv").set_index("id")
         if not status.index.is_unique or set(status.index) != {plan.identyfikator for plan in plany}:
             raise ValueError(f"{seria}: status.csv nie odpowiada pełnej definicji serii")
-        if not status["status"].eq("zakonczony").all() or set(status["ziarno"]) != ZIARNA:
-            raise ValueError(f"{seria}: potrzebne są zakończone przebiegi dla ziaren 901–916")
+        if not status["status"].eq("zakonczony").all() or set(status["ziarno"]) != ziarna:
+            raise ValueError(
+                f"{seria}: potrzebne są zakończone przebiegi dla ziaren {min(ziarna)}–{max(ziarna)}"
+            )
 
-        metadane[seria] = {"okno": [limit - OKNO, limit - 1], "warianty": {}}
+        metadane[seria] = {"okno": [limit - okno, limit - 1], "warianty": {}}
         for plan in plany:
             identyfikator = plan.identyfikator
             wariant = plan.wariant.nazwa
@@ -179,18 +190,31 @@ def wczytaj_miary(katalog: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
                              "czas_s": status.loc[identyfikator, "czas_s"], "ok": not bledy,
                              "bledy": ", ".join(bledy)})
             if not bledy:
-                miary.append({**wiersz, **miary_przebiegu(pokolenia, agenci, limit)})
+                miary.append({**wiersz, **miary_przebiegu(pokolenia, agenci, limit, okno)})
         print(f"{seria}: sprawdzono {len(plany)} przebiegów", flush=True)
     return pd.DataFrame(miary), pd.DataFrame(kontrole), metadane
 
 
-def porownaj_pary(miary: pd.DataFrame) -> pd.DataFrame:
-    """Porównuje warianty na wspólnych ziarnach i liczy percentylowe 95% PU."""
+def przedzial_bootstrap(wartosci: np.ndarray, klucz: str) -> tuple[float, float]:
+    """Percentylowy 95% PU średniej. Ziarno losowania wynika z klucza, nie z kolejności raportu."""
+    ziarno_bootstrapu = int.from_bytes(sha256(klucz.encode("utf-8")).digest(), "big")
+    rng = np.random.default_rng(ziarno_bootstrapu)
+    probki = rng.choice(wartosci, size=(LICZBA_PROB_BOOTSTRAP, len(wartosci)), replace=True)
+    dol, gora = np.percentile(probki.mean(axis=1), [2.5, 97.5])
+    return dol, gora
+
+
+def porownaj_pary(miary: pd.DataFrame, porownania: dict | None = None) -> pd.DataFrame:
+    """Porównuje warianty na wspólnych ziarnach i liczy percentylowe 95% PU.
+
+    `porownania`: {eksperyment: ((seria, wariant, seria_ref, odniesienie), ...)}; domyślnie KM4.
+    """
+    porownania = POROWNANIA if porownania is None else porownania
     po_wariancie = miary.set_index(["seria", "wariant", "ziarno"]).sort_index()
     if not po_wariancie.index.is_unique:
         raise ValueError("Powtórzona para wariant–ziarno w tej samej serii")
     rekordy = []
-    for eksperyment, zestaw in POROWNANIA.items():
+    for eksperyment, zestaw in porownania.items():
         for seria, wariant, seria_ref, odniesienie in zestaw:
             a = po_wariancie.loc[(seria, wariant)]
             b = po_wariancie.loc[(seria_ref, odniesienie)]
@@ -200,12 +224,8 @@ def porownaj_pary(miary: pd.DataFrame) -> pd.DataFrame:
                 n = len(wartosci)
                 dol, gora, srednia = np.nan, np.nan, np.nan
                 if n:
-                    # Stałe ziarno dla danej pary i miary, niezależne od kolejności raportu.
                     klucz = "|".join((seria, wariant, seria_ref, odniesienie, nazwa))
-                    ziarno_bootstrapu = int.from_bytes(sha256(klucz.encode("utf-8")).digest(), "big")
-                    rng = np.random.default_rng(ziarno_bootstrapu)
-                    probki = rng.choice(wartosci, size=(LICZBA_PROB_BOOTSTRAP, n), replace=True)
-                    dol, gora = np.percentile(probki.mean(axis=1), [2.5, 97.5])
+                    dol, gora = przedzial_bootstrap(wartosci, klucz)
                     srednia = wartosci.mean()
                 dodatnie = int((wartosci > 0).sum())
                 ujemne = int((wartosci < 0).sum())
@@ -247,13 +267,39 @@ def _wartosc_tex(wartosc: object) -> str:
     return str(wartosc).replace("_", r"\_").replace("%", r"\%")
 
 
-def _zapisz_tex(plik: Path, tabela: pd.DataFrame, naglowki: tuple[str, ...], wyrownanie: str) -> None:
+def zapisz_tex(plik: Path, tabela: pd.DataFrame, naglowki: tuple[str, ...], wyrownanie: str) -> None:
     wiersze = [" & ".join(naglowki) + r" \\"]
     for wartosci in tabela.itertuples(index=False, name=None):
         wiersze.append(" & ".join(_wartosc_tex(w) for w in wartosci) + r" \\")
     linie = [rf"\begin{{tabular}}{{{wyrownanie}}}", r"\toprule",
              wiersze[0], r"\midrule", *wiersze[1:], r"\bottomrule", r"\end{tabular}", ""]
     plik.write_text("\n".join(linie), encoding="utf-8")
+
+
+def wykres_efektow(pary: pd.DataFrame, miary: tuple[tuple[str, str], ...], plik: Path) -> None:
+    """Rysuje różnice w parach z 95% PU: panel na miarę, wiersz na kontrast (kolumna `kontrast`)."""
+    liczba_kontrastow = pary["kontrast"].nunique()
+    fig, osie = plt.subplots(
+        1, len(miary), sharey=True, figsize=(5 * len(miary), max(4, 0.28 * liczba_kontrastow)),
+        layout="constrained", squeeze=False,
+    )
+    for os, (nazwa, tytul) in zip(osie[0], miary, strict=True):
+        dane = pary.loc[pary["miara"].eq(nazwa)]
+        y = np.arange(len(dane))
+        os.axvline(0, color="0.5", linewidth=1)
+        os.hlines(y, dane["pu95_dol"], dane["pu95_gora"], color="#336B87", linewidth=2)
+        os.plot(dane["roznica"], y, "o", color="#233B50")
+        napisy = dane["kontrast"].str.replace(" $-$ ", " − ", regex=False)
+        os.set_yticks(y, napisy.str.replace("_", " ", regex=False))
+        os.set_title(tytul)
+        os.set_xlabel("Różnica i 95% przedział bootstrap")
+        if nazwa == "zasoby_zywych":
+            os.set_xscale("symlog", linthresh=10)
+            os.set_xlabel("Różnica i 95% przedział bootstrap (skala symlog)")
+        os.grid(axis="y", alpha=0.15)
+    osie[0][0].invert_yaxis()
+    fig.savefig(plik)
+    plt.close(fig)
 
 
 def _materialy_serii(warianty: pd.DataFrame, pary: pd.DataFrame, katalog: Path) -> None:
@@ -266,7 +312,7 @@ def _materialy_serii(warianty: pd.DataFrame, pary: pd.DataFrame, katalog: Path) 
         odniesienie = pary_serii["odniesienie"].replace(etykiety)
         pary_serii["kontrast"] = wariant + " $-$ " + odniesienie
         tabela_par = pary_serii.assign(miara=pary_serii["miara"].replace(KROTKIE_NAZWY))
-        _zapisz_tex(
+        zapisz_tex(
             katalog / f"{seria}_srednie.tex",
             podsumowanie.assign(wariant=podsumowanie["wariant"].replace(etykiety))[
                 ["wariant", "S_D", "K_D", "M_pop", "zywi_p0", "zywi_koniec", "n_bez_wymarcia"]
@@ -274,30 +320,13 @@ def _materialy_serii(warianty: pd.DataFrame, pary: pd.DataFrame, katalog: Path) 
             ("Wariant", "$S/D$", "$K/D$", "$M_{pop}$", "Żywi (0)", "Żywi (koniec)", "Bez wymarcia"),
             "lrrrrrr",
         )
-        _zapisz_tex(
+        zapisz_tex(
             katalog / f"{seria}_roznice.tex",
             tabela_par[["kontrast", "miara", "roznica", "pu95_dol", "pu95_gora", "pary", "dodatnie", "ujemne"]],
             ("Porównanie", "Miara", r"$\Delta$", "Dolny", "Górny", "Pary", "+", "$-$"),
             "llrrrrrr",
         )
-        fig, osie = plt.subplots(1, 2, sharey=True, figsize=(10, 4), layout="constrained")
-        for os, (nazwa, tytul) in zip(osie, miary, strict=True):
-            dane = pary_serii.loc[pary_serii["miara"].eq(nazwa)]
-            y = np.arange(len(dane))
-            os.axvline(0, color="0.5", linewidth=1)
-            os.hlines(y, dane["pu95_dol"], dane["pu95_gora"], color="#336B87", linewidth=2)
-            os.plot(dane["roznica"], y, "o", color="#233B50")
-            napisy = dane["kontrast"].str.replace(" $-$ ", " − ", regex=False)
-            os.set_yticks(y, napisy.str.replace("_", " ", regex=False))
-            os.set_title(tytul)
-            os.set_xlabel("Różnica i 95% przedział bootstrap")
-            if nazwa == "zasoby_zywych":
-                os.set_xscale("symlog", linthresh=10)
-                os.set_xlabel("Różnica i 95% przedział bootstrap (skala symlog)")
-            os.grid(axis="y", alpha=0.15)
-        osie[0].invert_yaxis()
-        fig.savefig(katalog / f"{seria}_efekty.pdf")
-        plt.close(fig)
+        wykres_efektow(pary_serii, miary, katalog / f"{seria}_efekty.pdf")
 
     e2 = warianty.loc[warianty["seria"].eq("E2")]
     fig, os = plt.subplots(figsize=(7, 3.8), layout="constrained")
@@ -313,7 +342,7 @@ def _materialy_serii(warianty: pd.DataFrame, pary: pd.DataFrame, katalog: Path) 
     plt.close(fig)
 
     e3 = warianty.loc[warianty["seria"].eq("E3")]
-    _zapisz_tex(
+    zapisz_tex(
         katalog / "E3_utrwalona_kradziez.tex",
         e3[["wariant", "n_K_D_utrwalone", "n_K_D_obliczone"]],
         ("Wariant", r"Ziarna z $K/D \geq 0{,}2$", "Ziarna z obliczonym $K/D$"),
