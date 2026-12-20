@@ -1,4 +1,4 @@
-"""Analiza serii docelowych A, B, C i C_ruch: CA-1 i CA-4 (plan_eksperymentow.md, #100)."""
+"""Analiza serii docelowych A, B, C i C_ruch: CA-1–CA-4 (plan_eksperymentow.md, #100 i #101)."""
 
 import argparse
 from dataclasses import dataclass
@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from analiza import eksperymenty_wstepne as wstepne
+from moralnosc.pomiar import PRZYCZYNA_KONIEC_POKOLENIA
 from moralnosc.seria import wczytaj_serie
 
 
@@ -20,7 +21,15 @@ SERIE = ("A", "B", "C", "C_ruch")
 OKNO = 20  # pokolenia 180–199 z 200 (plan, sekcja 3)
 PROG_POMIJALNOSCI = 0.05  # plan, sekcja 6
 UDZIAL_ZGODNYCH = 0.75  # 15 z 20 ziaren (plan, sekcja 6)
-MIARY_UDZIALOW = frozenset({"S_D", "K_D", "M_pop", "udzial_ruchu", "udzial_zbierania"})
+A_WYG = 2  # M_wyg = (S − K) / (D + a), Lab02
+D_MIN = 5  # agenci z mniejszą liczbą dylematów nie są klasyfikowani (plan, sekcja 3)
+PROG_KLASY = 0.2  # dzielący: S/D ≥ 0,2 i S > K; kradnący: K/D ≥ 0,2 i K > S
+PROG_OBECNOSCI = 0.05  # klasa występuje w przebiegu, gdy ma co najmniej 5 % ocenianych agentów
+MIARY_STRATEGII = (
+    "delta_kw", "delta_przez", "udzial_dzielacych", "udzial_kradnacych", "udzial_obojetnych",
+    "udzial_malo_dylematow",
+)
+MIARY_UDZIALOW = frozenset({"S_D", "K_D", "M_pop", "udzial_ruchu", "udzial_zbierania", *MIARY_STRATEGII})
 
 # Wariant − odniesienie, jak w kolumnie „Wariant odniesienia” planu (sekcja 4).
 POROWNANIA = {
@@ -43,6 +52,8 @@ MIARY_WYKRESOW = {
     "C_ruch": (("udzial_ruchu", "Udział ruchu"), ("zywi_srednia", "Średnia liczba żywych")),
 }
 KOLUMNY_WYKRESU_CA1 = {"A": 6, "C": 3}
+KLASY = (("udzial_dzielacych", "Dzielący", "#3E7C59"), ("udzial_kradnacych", "Kradnący", "#A05C43"),
+         ("udzial_obojetnych", "Obojętni", "#B8BCC2"))
 
 
 @dataclass(frozen=True)
@@ -102,6 +113,16 @@ PRZEWIDYWANIA = (
     P("C_ruch", "udzial_ruchu", "0", ("C_ruch", "ruch0.25"), ("A", "k1_R2")),
     P("C_ruch", "udzial_ruchu", "-", ("C_ruch", "ruch0.5"), ("A", "k1_R2")),
     P("C_ruch", "zywi_srednia", "-", ("C_ruch", "ruch0.5"), ("A", "k1_R2")),
+    # CA-2: przy k = 1 i p ≥ 0,5 rodzicami częściej zostają agenci o niższym M_wyg (Δ_kw < 0).
+    *(P("CA-2", "delta_kw", "-", ("B", f"p{p}_R{r}")) for r in (2, 63) for p in ("0.5", "0.75", "1")),
+    # CA-3: przy k = 1 i p = 0,5 ponad 90 % ocenianych agentów to obojętni.
+    *(P("CA-3", "udzial_obojetnych", "+", ("A", f"k1_R{r}"), prog=0.9) for r in (2, 63)),
+    # CA-3: dzielący występują tylko przy R = 2 i k ≥ 4 (seria A).
+    *(P("CA-3", "udzial_dzielacych", "+", ("A", f"k{k}_R2"), prog=PROG_OBECNOSCI) for k in (4, 6, 8)),
+    *(P("CA-3", "udzial_dzielacych", "0", ("A", f"k{k}_R2")) for k in (1, 2, 3)),
+    *(P("CA-3", "udzial_dzielacych", "0", ("A", f"k{k}_R63")) for k in (1, 2, 3, 4, 6, 8)),
+    # CA-3: kradnący występują tylko przy p = 1 (seria B).
+    *(P("CA-3", "udzial_kradnacych", "0", ("B", f"p{p}_R{r}")) for r in (2, 63) for p in ("0", "0.25", "0.5", "0.75")),
 )
 
 # Przewidywania o liczbie ziaren: (id, (seria, wariant), miara, najmniej, najwięcej).
@@ -109,7 +130,46 @@ PRZEWIDYWANIA_LICZBOWE = (
     ("B2", ("B", "p1_R2"), "n_K_D_utrwalone", 5, 13),
     ("C1", ("C", "a0.85_k1"), "n_wymarlych", 0, 0),
     ("C1", ("C", "a0.85_k4"), "n_wymarlych", 0, 0),
+    # CA-3: przy p = 1 kradnący występują dokładnie w ziarnach z utrwaloną kradzieżą.
+    ("CA-3", ("B", "p1_R2"), "n_kradnacy_zgodni", 15, 20),
+    ("CA-3", ("B", "p1_R63"), "n_kradnacy_zgodni", 15, 20),
 )
+
+
+def miary_strategii(
+    pokolenia: pd.DataFrame, agenci: pd.DataFrame, limit: int, okno: int,
+    a: float = A_WYG, d_min: int = D_MIN,
+) -> dict[str, float]:
+    """CA-2 i CA-3 z agentów pokoleń okna; po wymarciu brak wartości (plan, sekcja 8).
+
+    Δ_kw i Δ_przez to średnie po pokoleniach różnic średnich M_wyg grup (pokolenia z pustą grupą pomijamy).
+    """
+    if pokolenia.sort_values("pokolenie")["zywi_koniec"].iloc[-1] == 0:
+        return dict.fromkeys(MIARY_STRATEGII, np.nan)
+    w_oknie = agenci.loc[agenci["pokolenie"].between(limit - okno, limit - 1)]
+    oceniani = w_oknie.loc[w_oknie["D"] >= d_min]
+    m_wyg = (oceniani["S"] - oceniani["K"]) / (oceniani["D"] + a)
+    zywi = oceniani["przyczyna_smierci"].eq(PRZYCZYNA_KONIEC_POKOLENIA)
+    rodzice = oceniani["kwalifikacja"].astype(bool)
+
+    def roznica_grup(grupa: pd.Series, reszta: pd.Series) -> float:
+        srednie = m_wyg[grupa].groupby(oceniani["pokolenie"]).mean()
+        srednie_reszty = m_wyg[reszta].groupby(oceniani["pokolenie"]).mean()
+        return (srednie - srednie_reszty).mean()
+
+    s_d = oceniani["S"] / oceniani["D"]
+    k_d = oceniani["K"] / oceniani["D"]
+    dzielacy = s_d.ge(PROG_KLASY) & (oceniani["S"] > oceniani["K"])
+    kradnacy = k_d.ge(PROG_KLASY) & (oceniani["K"] > oceniani["S"])
+    n = len(oceniani)
+    return {
+        "delta_kw": roznica_grup(zywi & rodzice, zywi & ~rodzice),
+        "delta_przez": roznica_grup(zywi, ~zywi),
+        "udzial_dzielacych": dzielacy.sum() / n if n else np.nan,
+        "udzial_kradnacych": kradnacy.sum() / n if n else np.nan,
+        "udzial_obojetnych": (~dzielacy & ~kradnacy).sum() / n if n else np.nan,
+        "udzial_malo_dylematow": 1 - n / len(w_oknie) if len(w_oknie) else np.nan,
+    }
 
 
 def ocen(
@@ -131,18 +191,23 @@ def ocen(
     return "niejednoznaczne", uwaga
 
 
-def _wynik_poziomu(miary: pd.DataFrame, p: Przewidywanie) -> dict:
-    seria, wariant = p.wariant
+def poziom_miary(miary: pd.DataFrame, seria: str, wariant: str, miara: str) -> tuple[np.ndarray, float, float]:
+    """Wartości miary w ziarnach wariantu (bez braków) i 95% PU ich średniej."""
     wybor = miary["seria"].eq(seria) & miary["wariant"].eq(wariant)
     if not wybor.any():
-        raise KeyError(f"{p.id}: brak wariantu {seria}/{wariant}")
-    wartosci = miary.loc[wybor, p.miara].dropna().to_numpy(dtype=float)
+        raise KeyError(f"brak wariantu {seria}/{wariant}")
+    wartosci = miary.loc[wybor, miara].dropna().to_numpy(dtype=float)
     if not len(wartosci):
-        return {"srednia": np.nan, "pu95_dol": np.nan, "pu95_gora": np.nan, "n": 0, "zgodne": 0}
-    klucz = "|".join(("poziom", seria, wariant, p.miara))
-    dol, gora = wstepne.przedzial_bootstrap(wartosci, klucz)
+        return wartosci, np.nan, np.nan
+    dol, gora = wstepne.przedzial_bootstrap(wartosci, "|".join(("poziom", seria, wariant, miara)))
+    return wartosci, dol, gora
+
+
+def _wynik_poziomu(miary: pd.DataFrame, p: Przewidywanie) -> dict:
+    wartosci, dol, gora = poziom_miary(miary, *p.wariant, p.miara)
     zgodne = (wartosci > p.prog).sum() if p.kierunek == "+" else (wartosci < p.prog).sum()
-    return {"srednia": wartosci.mean(), "pu95_dol": dol, "pu95_gora": gora,
+    srednia = wartosci.mean() if len(wartosci) else np.nan
+    return {"srednia": srednia, "pu95_dol": dol, "pu95_gora": gora,
             "n": len(wartosci), "zgodne": int(zgodne)}
 
 
@@ -179,10 +244,22 @@ def ocen_przewidywania(
     return pd.DataFrame(rekordy)
 
 
-def ocen_przewidywania_liczbowe(podsumowanie: pd.DataFrame) -> pd.DataFrame:
-    """Sprawdza przewidywania o liczbie ziaren (np. utrwalona kradzież, wymarcia)."""
-    tabela = podsumowanie.set_index(["seria", "wariant"])
-    tabela["n_wymarlych"] = tabela["n_ziaren"] - tabela["n_bez_wymarcia"]
+def liczby_ziaren(miary: pd.DataFrame) -> pd.DataFrame:
+    """Na wariant: ziarna, wymarcia, utrwalona kradzież i zgodność klasy kradnących z utrwaleniem."""
+    zyje = miary["wymarcie"].eq(0)
+    utrwalona = miary["K_D"].ge(wstepne.PROG_UTRWALENIA)
+    klasa = miary["udzial_kradnacych"].ge(PROG_OBECNOSCI)
+    liczby = miary.assign(
+        n_ziaren=1, n_wymarlych=miary["wymarcie"].astype(int),
+        n_K_D_utrwalone=(zyje & utrwalona).astype(int),
+        n_kradnacy_zgodni=(zyje & utrwalona.eq(klasa)).astype(int),
+    )
+    kolumny = ["n_ziaren", "n_wymarlych", "n_K_D_utrwalone", "n_kradnacy_zgodni"]
+    return liczby.groupby(["seria", "wariant"], sort=False)[kolumny].sum()
+
+
+def ocen_przewidywania_liczbowe(tabela: pd.DataFrame) -> pd.DataFrame:
+    """Sprawdza przewidywania o liczbie ziaren; `tabela` z liczby_ziaren."""
     rekordy = []
     for id_, wariant, miara, najmniej, najwiecej in PRZEWIDYWANIA_LICZBOWE:
         wartosc = int(tabela.loc[wariant, miara])
@@ -233,6 +310,69 @@ def wykres_m_pop(przebiegi: pd.DataFrame, seria: str, plik: Path) -> None:
     plt.close(fig)
 
 
+def _materialy_strategii(miary: pd.DataFrame, podsumowanie: pd.DataFrame, wyjscie: Path) -> None:
+    """CA-2: Δ_kw i Δ_przez z 95% PU na wariant; CA-3: udział klas, sonda i kradnący przy p = 1."""
+    poziomy = []
+    for seria, wariant in miary[["seria", "wariant"]].drop_duplicates().itertuples(index=False):
+        for miara in ("delta_kw", "delta_przez"):
+            wartosci, dol, gora = poziom_miary(miary, seria, wariant, miara)
+            poziomy.append({"seria": seria, "wariant": wariant, "miara": miara,
+                            "srednia": wartosci.mean() if len(wartosci) else np.nan,
+                            "pu95_dol": dol, "pu95_gora": gora, "n": len(wartosci)})
+    poziomy = pd.DataFrame(poziomy)
+    poziomy.to_csv(wyjscie / "CA2_delta.csv", index=False)
+    for seria in SERIE:
+        dane = poziomy.loc[poziomy["seria"].eq(seria)]
+        szeroka = dane.pivot(index="wariant", columns="miara").reindex(dane["wariant"].unique())
+        wstepne.zapisz_tex(
+            wyjscie / f"CA2_{seria}.tex",
+            pd.DataFrame({
+                "wariant": szeroka.index,
+                **{f"{k}_{m}": szeroka[(k, m)].to_numpy()
+                   for m in ("delta_kw", "delta_przez") for k in ("srednia", "pu95_dol", "pu95_gora")},
+                "n": szeroka[("n", "delta_kw")].to_numpy(),
+            }),
+            ("Wariant", r"$\Delta_{kw}$", "Dolny", "Górny", r"$\Delta_{przez}$", "Dolny", "Górny", "n"),
+            "lrrrrrrr",
+        )
+        wstepne.wykres_efektow(
+            dane.rename(columns={"srednia": "roznica"}).assign(kontrast=dane["wariant"]),
+            (("delta_kw", "$\\Delta_{kw}$: rodzice − pozostali żywi"),
+             ("delta_przez", "$\\Delta_{przez}$: dożywający − zmarli")),
+            wyjscie / f"CA2_{seria}.pdf",
+        )
+
+        srednie = podsumowanie.loc[podsumowanie["seria"].eq(seria)]
+        wstepne.zapisz_tex(
+            wyjscie / f"CA3_{seria}_klasy.tex",
+            srednie[["wariant", "udzial_dzielacych", "udzial_kradnacych", "udzial_obojetnych",
+                     "udzial_malo_dylematow", "s_dziel", "s_kradnij", "kontrast_zbierania"]],
+            ("Wariant", "Dzielący", "Kradnący", "Obojętni", f"$D < {D_MIN}$",
+             "Sonda: dziel", "Sonda: kradnij", "Kontrast zbierania"),
+            "lrrrrrrr",
+        )
+        fig, os = plt.subplots(figsize=(7, max(2.5, 0.32 * len(srednie))), layout="constrained")
+        y = np.arange(len(srednie))
+        lewo = np.zeros(len(srednie))
+        for kolumna, etykieta, kolor in KLASY:
+            szerokosc = srednie[kolumna].fillna(0).to_numpy()
+            os.barh(y, szerokosc, left=lewo, color=kolor, label=etykieta)
+            lewo += szerokosc
+        os.set_yticks(y, srednie["wariant"].str.replace("_", " ", regex=False))
+        os.invert_yaxis()
+        os.set_xlim(0, 1)
+        os.set_xlabel(f"Udział agentów z $D \\geq {D_MIN}$ (średnia po ziarnach)")
+        os.legend(loc="lower right", fontsize=8)
+        fig.savefig(wyjscie / f"CA3_{seria}_klasy.pdf")
+        plt.close(fig)
+
+    kradziez = miary.loc[miary["seria"].eq("B") & miary["wariant"].isin(["p1_R2", "p1_R63"]),
+                         ["wariant", "ziarno", "wymarcie", "K_D", "udzial_kradnacych"]].copy()
+    kradziez["utrwalona"] = kradziez["K_D"].ge(wstepne.PROG_UTRWALENIA)
+    kradziez["klasa_wystepuje"] = kradziez["udzial_kradnacych"].ge(PROG_OBECNOSCI)
+    kradziez.to_csv(wyjscie / "CA3_kradnacy_p1.csv", index=False)
+
+
 def _materialy(podsumowanie: pd.DataFrame, pary: pd.DataFrame, oceny: pd.DataFrame,
                wyjscie: Path) -> None:
     for seria, miary in MIARY_WYKRESOW.items():
@@ -274,12 +414,14 @@ def analizuj(katalog: Path, wyjscie: Path, katalog_serii: Path = KATALOG_SERII,
         raise ValueError("Serie docelowe muszą mieć te same ziarna (plan, sekcja 5)")
     limity = {seria: int(d.stale["przebieg.pokolenia"]) for seria, d in definicje.items()}
 
-    miary, kontrole, metadane = wstepne.wczytaj_miary(katalog, katalog_serii, limity, ziarna, okno)
+    miary, kontrole, metadane = wstepne.wczytaj_miary(
+        katalog, katalog_serii, limity, ziarna, okno, dodatkowe_miary=miary_strategii
+    )
     kontrole.to_csv(wyjscie / "kontrola_jakosci.csv", index=False)
     podsumowanie = wstepne.podsumuj_warianty(miary)
     pary = wstepne.porownaj_pary(miary, POROWNANIA)
     oceny = ocen_przewidywania(miary, pary, PRZEWIDYWANIA, math.ceil(UDZIAL_ZGODNYCH * len(ziarna)))
-    liczbowe = ocen_przewidywania_liczbowe(podsumowanie)
+    liczbowe = ocen_przewidywania_liczbowe(liczby_ziaren(miary))
     przebiegi = m_pop_w_czasie(katalog, kontrole, tuple(KOLUMNY_WYKRESU_CA1))
 
     miary.to_csv(wyjscie / "miary_ziaren.csv", index=False)
@@ -294,6 +436,7 @@ def analizuj(katalog: Path, wyjscie: Path, katalog_serii: Path = KATALOG_SERII,
         json.dumps(metadane, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     _materialy(podsumowanie, pary, oceny, wyjscie)
+    _materialy_strategii(miary, podsumowanie, wyjscie)
     for seria in KOLUMNY_WYKRESU_CA1:
         wykres_m_pop(przebiegi, seria, wyjscie / f"CA1_{seria}_M_pop.pdf")
     return kontrole
@@ -304,7 +447,7 @@ def main(argv: list[str] | None = None) -> int:
         ustaw_kodowanie = getattr(strumien, "reconfigure", None)
         if ustaw_kodowanie is not None:
             ustaw_kodowanie(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Analiza serii docelowych A, B, C i C_ruch (CA-1, CA-4).")
+    parser = argparse.ArgumentParser(description="Analiza serii docelowych A, B, C i C_ruch (CA-1–CA-4).")
     parser.add_argument("katalog", nargs="?", type=Path, default=Path("wyniki/KM4"))
     parser.add_argument("--wyjscie", type=Path, default=Path("wyniki/analiza/KM4-docelowe"))
     parser.add_argument("--katalog-serii", type=Path, default=KATALOG_SERII,

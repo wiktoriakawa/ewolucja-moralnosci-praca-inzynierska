@@ -1,6 +1,7 @@
 """Kontrola i analiza eksperymentów wstępnych KM4."""
 
 import argparse
+from collections.abc import Callable
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -138,10 +139,12 @@ def wczytaj_miary(
     limity: dict[str, int] = POKOLENIA,
     ziarna: set[int] = ZIARNA,
     okno: int = OKNO,
+    dodatkowe_miary: Callable[[pd.DataFrame, pd.DataFrame, int, int], dict] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """Wczytuje wszystkie planowane przebiegi i zwraca jedno podsumowanie na ziarno.
 
     `limity` to liczba pokoleń każdej serii; przebieg niezaliczony w kontroli jakości nie ma miar.
+    `dodatkowe_miary(pokolenia, agenci, limit, okno)` dopisuje miary do wiersza ziarna.
     """
     miary, kontrole = [], []
     metadane = {}
@@ -190,7 +193,10 @@ def wczytaj_miary(
                              "czas_s": status.loc[identyfikator, "czas_s"], "ok": not bledy,
                              "bledy": ", ".join(bledy)})
             if not bledy:
-                miary.append({**wiersz, **miary_przebiegu(pokolenia, agenci, limit, okno)})
+                wiersz_miar = {**wiersz, **miary_przebiegu(pokolenia, agenci, limit, okno)}
+                if dodatkowe_miary is not None:
+                    wiersz_miar.update(dodatkowe_miary(pokolenia, agenci, limit, okno))
+                miary.append(wiersz_miar)
         print(f"{seria}: sprawdzono {len(plany)} przebiegów", flush=True)
     return pd.DataFrame(miary), pd.DataFrame(kontrole), metadane
 
