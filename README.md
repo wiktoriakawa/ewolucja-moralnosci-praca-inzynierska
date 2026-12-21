@@ -328,6 +328,8 @@ Kolumna `Miss` wskazuje linie, których żaden test nie wykonał.
 
 W [weryfikacji KM4](docs/weryfikacja-km4.md) zebrano wyniki testów
 powtarzalności, walidacji konfiguracji, przerwania zapisu i odczytu danych.
+Instrukcja pomiaru na komputerze wydziałowym i scenariusze NF-01 są opisane
+w [teście odbiorczym konfiguracji KM4](analiza/README.md#test-odbiorczy-konfiguracji-km4).
 
 ## Struktura repozytorium
 
@@ -358,7 +360,7 @@ analiza/
 ├── eksploracja.py            # eksploracja wyników całego pilotażu
 ├── kalibracja.py             # analiza serii kalibracyjnych K1–K4
 ├── oplacalnosc_kradziezy.py  # opłacalność kradzieży i ciągi dylematów w pilotażu
-├── weryfikacja.py            # końcowa weryfikacja konfiguracji referencyjnej K5
+├── weryfikacja.py            # test odbiorczy konfiguracji referencyjnej
 ├── test_*.py                 # testy skryptów analizy
 └── README.md                 # instrukcja uruchamiania analizy
 

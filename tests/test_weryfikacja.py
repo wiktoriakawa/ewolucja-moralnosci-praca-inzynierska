@@ -1,4 +1,4 @@
-"""Testy końcowej weryfikacji konfiguracji referencyjnej KM3."""
+"""Testy odbioru konfiguracji referencyjnej."""
 
 import json
 from pathlib import Path
@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from analiza import weryfikacja
+from moralnosc import seria
 
 
 def _zapisz_przebieg(katalog: Path) -> None:
@@ -28,15 +29,15 @@ def _zapisz_przebieg(katalog: Path) -> None:
 
 @pytest.mark.parametrize("usterka", [None, "czas", "RAM", "brak_RAM", "dane", "NF-03", "jakosc"])
 def test_wykonaj_weryfikacje_zapisuje_raport_i_ocenia_limity(tmp_path, monkeypatch, usterka):
-    """Raport powstaje również wtedy, gdy jeden z warunków nie jest spełniony."""
-    katalog_a = tmp_path / "K5_a_z801"
-    katalog_b = tmp_path / "K5_b_z801"
+    """Raport ma nazwę serii i powstaje także przy niespełnionym warunku."""
+    katalog_a = tmp_path / "odbior_a_z801"
+    katalog_b = tmp_path / "odbior_b_z801"
     katalog_analizy = tmp_path / "analiza"
     _zapisz_przebieg(katalog_a)
     _zapisz_przebieg(katalog_b)
     statusy = [
         {
-            "id": "K5_a_z801",
+            "id": "odbior_a_z801",
             "wariant": "a",
             "ziarno": 801,
             "status": "zakonczony",
@@ -45,7 +46,7 @@ def test_wykonaj_weryfikacje_zapisuje_raport_i_ocenia_limity(tmp_path, monkeypat
             "blad": "",
         },
         {
-            "id": "K5_b_z801",
+            "id": "odbior_b_z801",
             "wariant": "b",
             "ziarno": 801,
             "status": "zakonczony",
@@ -57,7 +58,7 @@ def test_wykonaj_weryfikacje_zapisuje_raport_i_ocenia_limity(tmp_path, monkeypat
     monkeypatch.setattr(
         weryfikacja,
         "wczytaj_serie",
-        lambda _sciezka: SimpleNamespace(nazwa="K5"),
+        lambda _sciezka: SimpleNamespace(nazwa="odbior"),
     )
     monkeypatch.setattr(weryfikacja, "wykonaj_serie", lambda _definicja: statusy)
 
@@ -78,20 +79,21 @@ def test_wykonaj_weryfikacje_zapisuje_raport_i_ocenia_limity(tmp_path, monkeypat
         monkeypatch.setattr(weryfikacja, "LIMIT_DANYCH_B", 1)
     monkeypatch.setattr(weryfikacja, "_srodowisko", lambda: {"python": "test"})
 
-    poprawna = weryfikacja.wykonaj_weryfikacje("K5.toml", katalog_analizy)
+    poprawna = weryfikacja.wykonaj_weryfikacje("odbior.toml", katalog_analizy)
 
     assert poprawna is (usterka is None)
     assert {
-        "K5_podsumowanie.csv",
-        "K5_podsumowanie.tex",
-        "K5_przebieg.pdf",
-        "K5_weryfikacja.json",
+        "odbior_podsumowanie.csv",
+        "odbior_podsumowanie.tex",
+        "odbior_przebieg.pdf",
+        "odbior_weryfikacja.json",
     }.issubset(plik.name for plik in katalog_analizy.iterdir())
-    podsumowanie = pd.read_csv(katalog_analizy / "K5_podsumowanie.csv")
+    podsumowanie = pd.read_csv(katalog_analizy / "odbior_podsumowanie.csv")
     assert podsumowanie["czas_s"].tolist() == [status["czas_s"] for status in statusy]
     metadane = json.loads(
-        (katalog_analizy / "K5_weryfikacja.json").read_text(encoding="utf-8")
+        (katalog_analizy / "odbior_weryfikacja.json").read_text(encoding="utf-8")
     )
+    assert metadane["seria"] == "odbior"
     assert metadane["powtarzalnosc_NF-03"] is (usterka != "NF-03")
     assert metadane["kontrola_jakosci"] is (usterka != "jakosc")
     assert metadane["limity"] == {
@@ -131,10 +133,37 @@ def test_wykonaj_weryfikacje_odrzuca_niepelna_serie(tmp_path, monkeypatch):
 def test_main_zwraca_kod_zalezny_od_wyniku_weryfikacji(
     tmp_path, monkeypatch, capsys, poprawna, kod
 ):
-    monkeypatch.setattr(weryfikacja, "wykonaj_weryfikacje", lambda *_: poprawna)
+    monkeypatch.setattr(weryfikacja, "_wykonaj_weryfikacje", lambda *_: poprawna)
 
     assert weryfikacja.main(["--wyjscie", str(tmp_path)]) == kod
     assert ("OK" if poprawna else "BLEDY") in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "argumenty,nazwa,baza",
+    [
+        ([], "odbior", "referencyjna_km4.toml"),
+        (["konfiguracje/kalibracja/K5.toml"], "K5", "referencyjna.toml"),
+    ],
+)
+def test_main_wybiera_konfiguracje_i_katalog_raportu(argumenty, nazwa, baza, monkeypatch, capsys):
+    def sprawdz_definicje(definicja, katalog):
+        assert definicja.nazwa == nazwa
+        assert definicja.bazowa.name == baza
+        assert katalog == Path("wyniki/analiza") / nazwa
+        plany = seria.rozwin_serie(definicja)
+        assert [(plan.wariant.nazwa, plan.ziarno) for plan in plany] == [("a", 801), ("b", 801)]
+        bazowa = seria.wczytaj_baze(definicja.bazowa)
+        for plan in plany:
+            cfg = seria.zbuduj_konfiguracje(definicja, plan, bazowa)
+            assert cfg["przebieg"]["pokolenia"] == 500
+            assert cfg["zapis"]["dylematy"] is True
+        return True
+
+    monkeypatch.setattr(weryfikacja, "_wykonaj_weryfikacje", sprawdz_definicje)
+
+    assert weryfikacja.main(argumenty) == 0
+    assert f"Weryfikacja {nazwa}: OK" in capsys.readouterr().out
 
 
 def test_main_zglasza_brak_definicji_serii(tmp_path, capsys):
