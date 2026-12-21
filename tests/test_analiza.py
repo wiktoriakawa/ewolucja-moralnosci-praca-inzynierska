@@ -573,6 +573,7 @@ def test_analizuj_zapisuje_raport_agregaty_i_wykresy(tmp_path):
     assert {plik.name for plik in katalog_analizy.iterdir()} == {
         "kontrola_jakosci.csv",
         "pokolenia_analiza.csv",
+        "agenci_analiza.csv",
         "przezywalnosc.png",
         "moralnosc_populacji.png",
         "liczba_rodzicow.png",
@@ -580,6 +581,39 @@ def test_analizuj_zapisuje_raport_agregaty_i_wykresy(tmp_path):
     dane = pd.read_csv(katalog_analizy / "pokolenia_analiza.csv")
     assert dane["M_pop"].tolist() == [1.0]
     assert dane["rodzice"].tolist() == [1]
+
+
+def test_analizuj_zapisuje_moralnosc_agentow_zgodna_z_m_pop(tmp_path):
+    katalog_wynikow = tmp_path / "przebieg"
+    katalog_wynikow.mkdir()
+    katalog_analizy = tmp_path / "analiza"
+    konfiguracja = _konfiguracja()
+    konfiguracja["konfiguracja"]["przebieg"]["pokolenia"] = 2
+    konfiguracja["konfiguracja"]["zapis"] = {"dylematy": False}
+    (katalog_wynikow / "konfiguracja.json").write_text(json.dumps(konfiguracja), encoding="utf-8")
+
+    pokolenia, agenci, _ = _tabele()
+    pokolenia.loc[0, ["K", "N_o", "D"]] = [1, 1, 3]
+    agenci.loc[1, ["K", "N_o", "D"]] = [1, 1, 2]
+    nastepne_pokolenie = pokolenia.assign(pokolenie=1, S=0, K=0, N_o=0, D=0)
+    potomkowie = agenci.assign(pokolenie=1, id=[2, 3], id_rodzica=0, S=0, K=0, N_o=0, D=0)
+    pd.concat([pokolenia, nastepne_pokolenie]).to_csv(katalog_wynikow / "pokolenia.csv", index=False)
+    pd.concat([agenci, potomkowie]).to_csv(katalog_wynikow / "agenci.csv", index=False)
+
+    assert analizuj(katalog_wynikow, katalog_analizy)
+
+    tabela = pd.read_csv(katalog_analizy / "agenci_analiza.csv")
+    assert tabela.columns.tolist() == ["pokolenie", "id", "S", "K", "D", "M", "M_wyg"]
+    assert tabela[["pokolenie", "id"]].values.tolist() == [[0, 0], [0, 1], [1, 2], [1, 3]]
+    assert tabela.loc[:1, "M"].tolist() == pytest.approx([1.0, -0.5])
+    assert tabela["M_wyg"].tolist() == pytest.approx([1 / 3, -1 / 4, 0, 0])
+    assert tabela.loc[2:, "M"].isna().all()
+
+    z_dylematami = tabela[tabela["D"] > 0]
+    sumy_d = z_dylematami.groupby("pokolenie")["D"].sum()
+    sumy_wazone = (z_dylematami["M"] * z_dylematami["D"]).groupby(z_dylematami["pokolenie"]).sum()
+    m_pop = pd.read_csv(katalog_analizy / "pokolenia_analiza.csv").set_index("pokolenie")["M_pop"]
+    pd.testing.assert_series_equal((sumy_wazone / sumy_d).reindex(m_pop.index), m_pop, check_names=False)
 
 
 def test_analizuj_zglasza_brak_wymaganego_pliku(tmp_path):
