@@ -143,6 +143,12 @@ PYTHONPATH=src python -m moralnosc przebieg konfiguracje/pilotaz/P1_z101.toml
 Po zakończeniu powstają plik `konfiguracja.json` oraz pliki
 `pokolenia.csv`, `agenci.csv` i `dylematy.csv`.
 
+Jeśli w katalogu są już wyniki, `przebieg` zatrzymuje się przed zapisem.
+Użyj `--nadpisz`, aby zastąpić pliki wynikowe tego przebiegu, w tym
+wcześniejsze animacje `pokolenie_*.gif`. Pozostałe pliki w katalogu
+wyników są zachowywane. W terminalu widać numer zakończonego pokolenia.
+Przerwanie przez `Ctrl+C` kończy się krótkim komunikatem i kodem `130`.
+
 Opcja `zapis.dylematy` jest domyślnie ustawiona na `true`. Ustawienie
 `dylematy = false` w sekcji `[zapis]` wyłącza szczegółowy plik `dylematy.csv`.
 Liczniki dylematów i pozostałe dane w `pokolenia.csv` oraz `agenci.csv`
@@ -226,8 +232,8 @@ w trakcie symulacji.
 
 ### Animacja ruchu agentów
 
-Wybierz numery pokoleń liczone od zera i ustaw w pliku TOML nowy lub pusty
-katalog `zapis.katalog`.
+Wybierz numery pokoleń liczone od zera i ustaw w pliku TOML katalog
+`zapis.katalog` bez wcześniejszych wyników lub podaj `--nadpisz`.
 
 ```powershell
 $env:PYTHONPATH = "src"

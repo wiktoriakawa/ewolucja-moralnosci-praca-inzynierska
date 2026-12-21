@@ -13,7 +13,7 @@ from moralnosc.konfiguracja import BladKonfiguracji
 main = cli.main
 
 
-def _utworz_toml(konfiguracja, katalog_wynikow, *, pokolenia=2, koszt_zycia=0.1):
+def _utworz_toml(konfiguracja, katalog_wynikow, *, pokolenia=2, koszt_zycia=0.1, dylematy=True):
     konfiguracja.write_text(
         f"""
 [przebieg]
@@ -59,6 +59,7 @@ R = 1
 
 [zapis]
 katalog = "{katalog_wynikow.as_posix()}"
+dylematy = {str(dylematy).lower()}
 """.strip(),
         encoding="utf-8",
     )
@@ -136,6 +137,68 @@ def test_bledne_ustawienia_animacji_nie_tworza_wynikow(tmp_path, opcje):
 
     assert main(["przebieg", str(konfiguracja), *opcje]) == 2
     assert not katalog.exists()
+
+
+def test_przebieg_bez_nadpisz_zachowuje_wszystkie_wyniki(tmp_path, capsys):
+    katalog = tmp_path / "wyniki"
+    konfiguracja = tmp_path / "test.toml"
+    _utworz_toml(konfiguracja, katalog)
+    polecenie = ["przebieg", str(konfiguracja), "--animuj-pokolenia", "0"]
+    assert main(polecenie) == 0
+    przed = {plik: (plik.read_bytes(), plik.stat().st_mtime_ns) for plik in katalog.rglob("*") if plik.is_file()}
+
+    assert main(polecenie[:2]) == 2
+    po = {plik: (plik.read_bytes(), plik.stat().st_mtime_ns) for plik in katalog.rglob("*") if plik.is_file()}
+    assert po == przed
+    assert "--nadpisz" in capsys.readouterr().err
+
+
+def test_przebieg_z_nadpisz_zastepuje_wyniki_i_zachowuje_obce_pliki(tmp_path, capsys):
+    katalog = tmp_path / "wyniki"
+    konfiguracja = tmp_path / "test.toml"
+    _utworz_toml(konfiguracja, katalog)
+    polecenie = ["przebieg", str(konfiguracja)]
+    assert main([*polecenie, "--animuj-pokolenia", "0"]) == 0
+    notatki = katalog / "animacje" / "notatki.txt"
+    notatki.write_text("zachowaj", encoding="utf-8")
+    _utworz_toml(konfiguracja, katalog, pokolenia=1, dylematy=False)
+
+    assert main([*polecenie, "--nadpisz"]) == 0
+
+    assert not (katalog / "dylematy.csv").exists()
+    assert not (katalog / "animacje" / "pokolenie_000.gif").exists()
+    assert notatki.read_text(encoding="utf-8") == "zachowaj"
+    assert len((katalog / "pokolenia.csv").read_text(encoding="utf-8").splitlines()) == 2
+    assert "Zakończono pokolenie 0" in capsys.readouterr().out
+
+
+def test_przebieg_nie_nadpisuje_katalogu_zajetego_przez_drugi_przebieg(tmp_path, capsys):
+    katalog = tmp_path / "wyniki"
+    konfiguracja = tmp_path / "test.toml"
+    _utworz_toml(konfiguracja, katalog)
+
+    with cli._blokada_przebiegu(katalog):
+        assert main(["przebieg", str(konfiguracja), "--nadpisz"]) == 2
+
+    assert not katalog.exists()
+    assert "zajęty przez inny przebieg" in capsys.readouterr().err
+
+
+def test_przerwany_przebieg_ma_krotki_komunikat_i_zwalnia_katalog(tmp_path, monkeypatch, capsys):
+    katalog = tmp_path / "wyniki"
+    konfiguracja = tmp_path / "test.toml"
+    _utworz_toml(konfiguracja, katalog)
+    polecenie = ["przebieg", str(konfiguracja)]
+
+    def przerwij(*_args, **_kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as zmiany:
+        zmiany.setattr(cli, "uruchom_przebieg", przerwij)
+        assert main(polecenie) == 130
+
+    assert capsys.readouterr().err == "Przerwano przebieg (Ctrl+C).\n"
+    assert main([*polecenie, "--nadpisz"]) == 0
 
 
 def test_main_czytelnie_konczy_program_dla_blednej_konfiguracji(
