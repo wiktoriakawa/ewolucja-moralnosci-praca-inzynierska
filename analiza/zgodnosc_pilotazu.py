@@ -16,6 +16,9 @@ NAZWY_ARCHIWALNE = {
     "top30+skale": "top30_skale",
     "pelny-tau1": "tau1",
     "pelny-sigma0.2": "sigma02",
+    "pelny-top": "bez_top",
+    "pelny-skale": "bez_skal",
+    "pelny-tau": "tau2",
 }
 
 
