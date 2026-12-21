@@ -100,7 +100,7 @@ class Formularz:
         self.pola: dict[str, tk.StringVar] = {}
         self.kontrolki: dict[str, ttk.Entry | ttk.Combobox] = {}
         self.nazwa = tk.StringVar(value="przebieg")
-        self.zapis_dylematow = tk.BooleanVar(value=self.bazowa["zapis"]["dylematy"])
+        self.zapis_dylematow = tk.BooleanVar(value=False)
         self.zapis_gif = tk.BooleanVar(value=False)
         self.pokolenia_gif = tk.StringVar()
         self.status = tk.StringVar(value="Gotowe do uruchomienia.")
@@ -141,13 +141,11 @@ class Formularz:
         przyciski.pack(fill="x")
         self.uruchom = ttk.Button(przyciski, text="Uruchom", command=self._uruchom)
         self.uruchom.pack(side="left")
-        if sys.platform == "win32":
-            self.wyniki = ttk.Button(przyciski, text="Otwórz folder wyników", command=self._otworz_folder)
-            self.wyniki.pack(side="left", padx=8)
-            self.wyniki.state(["disabled"])
+        self.wyniki = ttk.Button(przyciski, text="Otwórz folder wyników", command=self._otworz_folder)
+        self.wyniki.pack(side="left", padx=8)
+        self.wyniki.state(["disabled"])
         self.gify = ttk.Button(przyciski, text="Otwórz GIF", command=self._otworz_gif)
-        if sys.platform == "win32":
-            self.gify.pack(side="left")
+        self.gify.pack(side="left")
         self.gify.state(["disabled"])
         ttk.Label(ramka, textvariable=self.status, wraplength=620).pack(anchor="w", pady=(8, 0))
 
@@ -224,8 +222,7 @@ class Formularz:
 
         self.katalog = katalog
         self.uruchom.state(["disabled"])
-        if sys.platform == "win32":
-            self.wyniki.state(["!disabled"])
+        self.wyniki.state(["!disabled"])
         self.gify.state(["disabled"])
         komunikat = f"Trwa symulacja · {katalog.name}"
         if ostrzezenia:
@@ -246,12 +243,13 @@ class Formularz:
         except OSError:
             log = ""
         if kod:
-            self.status.set(f"Przebieg zakończył się błędem ({kod}). Szczegóły w pliku przebieg.log.")
+            self.status.set(f"Przebieg zakończył się błędem ({kod}).\nLog: {self.katalog / 'przebieg.log'}")
             messagebox.showerror("Błąd przebiegu", log[-1600:] or self.status.get(), parent=self.okno)
             return
         zakonczenie = "\n".join(wiersz for wiersz in log.splitlines() if wiersz.startswith(("Zakonczono", "Wymarcie")))
-        self.status.set(zakonczenie or "Zakończono przebieg.")
-        if sys.platform == "win32" and any((self.katalog / "dane" / "animacje").glob("*.gif")):
+        komunikat = zakonczenie or "Zakończono przebieg."
+        self.status.set(f"{komunikat}\nWyniki: {self.katalog}")
+        if any((self.katalog / "dane" / "animacje").glob("*.gif")):
             self.gify.state(["!disabled"])
 
     def _otworz_folder(self) -> None:
@@ -267,9 +265,26 @@ class Formularz:
 
     def _otworz(self, sciezka: Path) -> None:
         try:
-            os.startfile(sciezka)
+            if sys.platform == "win32":
+                os.startfile(sciezka)
+                return
+            otwieracz = "open" if sys.platform == "darwin" else "xdg-open"
+            proces = subprocess.Popen([otwieracz, str(sciezka)])
         except OSError as blad:
             messagebox.showerror("Nie udało się otworzyć pliku", str(blad), parent=self.okno)
+            return
+
+        def sprawdz_otwarcie() -> None:
+            kod = proces.poll()
+            if kod is None:
+                self.okno.after(250, sprawdz_otwarcie)
+            elif kod != 0:
+                messagebox.showerror(
+                    "Nie udało się otworzyć pliku", f"{otwieracz} zakończył się błędem ({kod}).\n{sciezka}",
+                    parent=self.okno,
+                )
+
+        sprawdz_otwarcie()
 
 
 def main() -> None:

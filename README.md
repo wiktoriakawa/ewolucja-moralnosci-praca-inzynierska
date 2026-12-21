@@ -118,7 +118,9 @@ pokoleń oddzielone przecinkiem lub spacją, np. `0, 10, 49`. Numeracja
 zaczyna się od zera. Przycisk **Uruchom** zapisuje konfigurację
 i uruchamia symulację w tle. Każdy przebieg dostaje osobny folder
 w `wyniki/gui/` z plikiem `przebieg.toml`, logiem i podfolderem `dane/`.
-W Windows można z okna otworzyć folder wyników albo wybrać utworzony GIF.
+Z okna można otworzyć folder wyników albo wybrać utworzony GIF.
+W Linuksie przyciski otwierania korzystają z `xdg-open`.
+Szczegóły dylematów (`dylematy.csv`) są domyślnie wyłączone w GUI.
 
 ## Uruchamianie przebiegu
 
