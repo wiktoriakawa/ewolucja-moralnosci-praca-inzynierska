@@ -30,6 +30,8 @@ from moralnosc.zapis import KOLUMNY_AGENCI, KOLUMNY_POKOLENIA
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt  # noqa: E402
 
+from analiza.eksploracja import dodaj_wspolczynniki  # noqa: E402
+
 
 PLIKI_PRZEBIEGU = (
     "konfiguracja.json",
@@ -783,6 +785,15 @@ def analizuj(
 
     dane_pokolen = przygotuj_pokolenia(konfiguracja, pokolenia)
     dane_pokolen.to_csv(katalog_analizy / "pokolenia_analiza.csv", index=False)
+    kolumny_agentow = ["pokolenie", "id", "S", "K", "D"]
+    kolumny_wejsciowe = [*kolumny_agentow, "N_o"]
+    if set(kolumny_wejsciowe).issubset(agenci.columns):
+        dane_agentow = dodaj_wspolczynniki(agenci[kolumny_wejsciowe], a=2)
+        dane_agentow.to_csv(
+            katalog_analizy / "agenci_analiza.csv",
+            columns=[*kolumny_agentow, "M", "M_wyg"],
+            index=False,
+        )
     _zapisz_wykres(
         dane_pokolen,
         "przezywalnosc",
