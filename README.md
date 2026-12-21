@@ -12,39 +12,30 @@ zachowań w kolejnych pokoleniach.
 
 ## Status projektu
 
-Projekt znajduje się na etapie przygotowania kamienia milowego KM3,
-obejmującego rozwój modelu i kalibrację jego parametrów.
+Program umożliwia uruchamianie pojedynczych symulacji z terminala lub okna
+graficznego oraz wykonywanie serii wariantów i ziaren z pliku TOML.
+Model obsługuje sieć liniową lub sieć z warstwą ukrytą, wybór akcji przez
+argmax lub softmax oraz selekcję progową lub rankingową.
 
-Obecnie zaimplementowane są:
+Program zapisuje metadane do JSON, a pomiary pokoleń, agentów i opcjonalnie
+dylematów do CSV. Obsługuje pomiar różnorodności genomów i sondę sieci.
+Dla wybranych pokoleń może zapisać ruch i akcje agentów w animacji GIF.
+Skrypty analityczne sprawdzają jakość i powtarzalność danych oraz tworzą
+tabele i wykresy.
 
-- reprezentacja stanu symulacji;
-- plansza, odrost i zbieranie zasobów;
-- rozmieszczanie, ruch i obserwacje agentów;
-- liniowa sieć neuronowa i wybór akcji (argmax albo softmax);
-- ewolucja: pokolenie zerowe, kwalifikacja, mutacja i nowe pokolenie;
-- wczytywanie konfiguracji z pliku TOML;
-- dzielenie się zasobami, kradzież i metabolizm;
-- pojedynczy krok i przebieg wielu pokoleń;
-- rejestrowanie dylematów, akcji i śmierci agentów;
-- zapis konfiguracji i metadanych do JSON;
-- przyrostowy zapis wyników do plików CSV;
-- konfiguracje przebiegów pilotażowych;
-- uruchamianie przebiegu jednym poleceniem ze ścieżką do konfiguracji;
-- kontrola jakości danych i sprawdzanie powtarzalności przebiegów;
-- podstawowa analiza wyników i eksploracja danych pilotażowych;
-- automatyczne tworzenie tabel i wykresów;
-- testy jednostkowe i integracyjne powyższych elementów.
+## Od czego zacząć
 
-Najważniejsze elementy planowane w KM3:
+- [Instrukcja instalacji i pierwszego uruchomienia](docs/instalacja.md)
+- [Podręcznik użytkownika (w przygotowaniu)](https://github.com/wiktoriakawa/ewolucja-moralnosci-praca-inzynierska/issues/103)
+- [Instrukcje analizy wyników](analiza/README.md)
 
-- rozszerzenie walidacji konfiguracji;
-- uruchamianie serii przebiegów;
-- rozbudowa sieci neuronowej i pomiarów;
-- kalibracja parametrów modelu.
+Polecenia w README wykonuj z katalogu głównego repozytorium i używaj
+interpretera ze środowiska `.venv` utworzonego podczas instalacji.
 
 ## Wymagania
 
 - Python 3.12 lub nowszy;
+- Tkinter do uruchomienia okna programu;
 - NumPy;
 - pandas do kontroli jakości i analizy danych;
 - Matplotlib do tworzenia wykresów;
@@ -60,28 +51,6 @@ Projekt został lokalnie sprawdzony z użyciem:
 - Pillow 13.0.0;
 - pytest 9.1.1.
 
-## Przygotowanie środowiska
-
-### Windows PowerShell
-
-```powershell
-python -m venv .venv
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-```
-
-Zmiana polityki wykonywania dotyczy tylko bieżącego okna PowerShell i przestaje
-obowiązywać po jego zamknięciu.
-
-### Linux
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-```
-
 ## Uruchamianie symulacji w oknie
 
 Po przygotowaniu środowiska `.venv` otwórz dwuklikiem plik startowy
@@ -93,52 +62,17 @@ w katalogu głównym repozytorium:
   do skrótu, wybierz **Zezwól na uruchamianie** lub odpowiednik tej opcji.
   Obsługa skrótów `.desktop` zależy od środowiska graficznego.
 
-Możesz też uruchomić GUI z terminala w katalogu głównym repozytorium.
-
-```powershell
-# Windows PowerShell
-$env:PYTHONPATH = "src"
-.\.venv\Scripts\python.exe -m moralnosc.gui
-```
-
-```bash
-# macOS i Linux
-PYTHONPATH=src .venv/bin/python -m moralnosc.gui
-```
-
-Na macOS i Linuksie potrzebny jest Python z obsługą Tkintera.
-Możesz to sprawdzić poleceniem `.venv/bin/python -m tkinter`.
-
-Okno startuje z konfiguracją referencyjną KM4. Najczęściej zmieniane parametry są
-na karcie **Podstawowe**, a ustawienia sieci, selekcji i kosztów znajdziesz
-na karcie **Zaawansowane**.
-
-Aby zapisać animacje, zaznacz **Zapisuj animacje GIF** i podaj numery
-pokoleń oddzielone przecinkiem lub spacją, np. `0, 10, 49`. Numeracja
-zaczyna się od zera. Przycisk **Uruchom** zapisuje konfigurację
-i uruchamia symulację w tle. Każdy przebieg dostaje osobny folder
-w `wyniki/gui/` z plikiem `przebieg.toml`, logiem i podfolderem `dane/`.
-Z okna można otworzyć folder wyników albo wybrać utworzony GIF.
-W Linuksie przyciski otwierania korzystają z `xdg-open`.
-Szczegóły dylematów (`dylematy.csv`) są domyślnie wyłączone w GUI.
+Polecenie uruchomienia okna z terminala podaje
+[instrukcja instalacji](docs/instalacja.md). Okno startuje z konfiguracją
+referencyjną KM4, a wyniki zapisuje w osobnych katalogach w `wyniki/gui/`.
 
 ## Uruchamianie przebiegu
 
 Program przyjmuje ścieżkę do pliku konfiguracyjnego TOML. Katalog wyników
 jest określony przez klucz `zapis.katalog` w tej konfiguracji.
 
-Windows PowerShell:
-
-```powershell
-$env:PYTHONPATH = "src"
-python -m moralnosc przebieg konfiguracje/pilotaz/P1_z101.toml
-```
-
-Linux:
-
-```bash
-PYTHONPATH=src python -m moralnosc przebieg konfiguracje/pilotaz/P1_z101.toml
-```
+Polecenie próbnego przebiegu znajdziesz w
+[instrukcji instalacji](docs/instalacja.md).
 
 Po zakończeniu powstają plik `konfiguracja.json` oraz pliki
 `pokolenia.csv`, `agenci.csv` i `dylematy.csv`.
@@ -333,21 +267,8 @@ i opis tworzonych plików znajdują się w pliku
 
 ## Uruchamianie testów
 
-Projekt korzysta z układu katalogów `src`, dlatego przed uruchomieniem testów
-należy dodać ten katalog do ścieżki importowania.
-
-Windows PowerShell:
-
-```powershell
-$env:PYTHONPATH = "src"
-python -m pytest -q
-```
-
-Linux:
-
-```bash
-PYTHONPATH=src python -m pytest -q
-```
+Polecenia uruchomienia testów lokalnie podaje
+[instrukcja instalacji](docs/instalacja.md).
 
 Pełny zestaw testów jest również uruchamiany automatycznie przez GitHub Actions
 dla pull requestów do `main` i po każdym pushu do `main`. Workflow sprawdza
@@ -374,7 +295,7 @@ powtarzalności, walidacji konfiguracji, przerwania zapisu i odczytu danych.
 ```text
 src/moralnosc/
 ├── __init__.py
-├── __main__.py      # interfejs uruchamiania przebiegu z pliku TOML
+├── __main__.py      # interfejs uruchamiania przebiegów i serii z TOML
 ├── stan.py          # struktura stanu symulacji i wspólne stałe
 ├── srodowisko.py    # plansza, zasoby pól, odrost i zbieranie
 ├── populacja.py     # rozmieszczanie, ruch i obserwacje agentów
@@ -385,11 +306,16 @@ src/moralnosc/
 ├── interakcje.py    # dzielenie, kradzież i metabolizm
 ├── petla.py         # akcje, kroki, pokolenia i pełny przebieg symulacji
 ├── pomiar.py        # rejestrowanie pomiarów jednego pokolenia
+├── sonda.py         # pomiar skłonności sieci agentów w ustalonych sytuacjach
+├── animacja.py      # zapis GIF-ów dla wybranych pokoleń
+├── gui.py           # formularz konfiguracji i uruchamiania symulacji
 └── zapis.py         # konfiguracja JSON i przyrostowy zapis wyników CSV
 
 konfiguracje/
 ├── bazowa.toml        # bazowa konfiguracja modelu
 ├── kalibracja/         # definicje serii kalibracyjnych
+├── km4/               # serie odtwarzające pilotaż i badanie wrażliwości KM4
+├── eksperymenty/      # definicje i plan eksperymentów
 ├── generuj_pilotaz.py # generowanie konfiguracji P1–P3
 └── pilotaz/           # konfiguracje przebiegów pilotażowych
 
@@ -399,12 +325,19 @@ analiza/
 ├── kalibracja.py             # analiza serii kalibracyjnych K1–K4
 ├── oplacalnosc_kradziezy.py  # opłacalność kradzieży i ciągi dylematów w pilotażu
 ├── weryfikacja.py            # końcowa weryfikacja konfiguracji referencyjnej K5
+├── eksperymenty_wstepne.py   # analiza eksperymentów wstępnych KM4
+├── zgodnosc_pilotazu.py      # porównanie wyników z archiwum pilotażu
 ├── test_*.py                 # testy skryptów analizy
 └── README.md                 # instrukcja uruchamiania analizy
 
 tests/
 ├── pomocnicze.py    # sprawdzanie niezmienników stanu
 └── test_<moduł>.py  # testy jednostkowe i integracyjne
+
+docs/               # instrukcja instalacji i dokumentacja weryfikacji
+uruchom_gui.cmd     # uruchamianie okna w Windows
+uruchom_gui.command # uruchamianie okna w macOS
+uruchom_gui.desktop # skrót do uruchomienia okna w Linuksie
 ```
 
 ## Konwencje
