@@ -177,7 +177,7 @@ def test_przebieg_nie_nadpisuje_katalogu_zajetego_przez_drugi_przebieg(tmp_path,
     konfiguracja = tmp_path / "test.toml"
     _utworz_toml(konfiguracja, katalog)
 
-    with cli._blokada_przebiegu(katalog):
+    with cli.zablokuj_katalog_wynikow(katalog):
         assert main(["przebieg", str(konfiguracja), "--nadpisz"]) == 2
 
     assert not katalog.exists()
@@ -199,6 +199,22 @@ def test_przerwany_przebieg_ma_krotki_komunikat_i_zwalnia_katalog(tmp_path, monk
 
     assert capsys.readouterr().err == "Przerwano przebieg (Ctrl+C).\n"
     assert main([*polecenie, "--nadpisz"]) == 0
+
+
+def test_main_seria_raportuje_postep_i_przerwanie(monkeypatch, capsys):
+    monkeypatch.setattr(cli, "wczytaj_serie", lambda _sciezka: object())
+
+    def przerwij(_definicja, *, raportuj_postep):
+        raportuj_postep(2, 3, "test_b_z801")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "wykonaj_serie", przerwij)
+
+    assert main(["seria", "test.toml"]) == 130
+    wynik = capsys.readouterr()
+    assert wynik.out == "Przebieg 2/3: test_b_z801\n"
+    assert "Uruchom to samo polecenie" in wynik.err
+    assert "Traceback" not in wynik.err
 
 
 def test_main_czytelnie_konczy_program_dla_blednej_konfiguracji(
@@ -240,7 +256,7 @@ nazwa = "wariant"
     monkeypatch.setattr(
         cli,
         "wykonaj_serie",
-        lambda _definicja: [
+        lambda _definicja, **_opcje: [
             {
                 "id": "test_wariant_z1",
                 "status": "blad",

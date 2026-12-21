@@ -59,7 +59,7 @@ def test_wykonaj_weryfikacje_zapisuje_raport_i_ocenia_limity(tmp_path, monkeypat
         "wczytaj_serie",
         lambda _sciezka: SimpleNamespace(nazwa="K5"),
     )
-    monkeypatch.setattr(weryfikacja, "wykonaj_serie", lambda _definicja: statusy)
+    monkeypatch.setattr(weryfikacja, "wykonaj_serie", lambda _definicja, *, wznawiaj: statusy)
 
     def kontrola(katalog, *_args, **_kwargs):
         return katalog != katalog_b or usterka != "jakosc"
@@ -111,7 +111,7 @@ def test_wykonaj_weryfikacje_odrzuca_niepelna_serie(tmp_path, monkeypatch):
     monkeypatch.setattr(
         weryfikacja,
         "wykonaj_serie",
-        lambda _definicja: [
+        lambda _definicja, *, wznawiaj: [
             {
                 "id": "K5_a_z801",
                 "status": "pominiety",

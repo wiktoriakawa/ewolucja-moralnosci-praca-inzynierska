@@ -1,8 +1,6 @@
 """Interfejs wiersza poleceń pakietu moralnosc."""
 
 import argparse
-from contextlib import contextmanager
-import os
 from pathlib import Path
 import re
 import sys
@@ -10,33 +8,10 @@ import sys
 from moralnosc.konfiguracja import BladKonfiguracji, wczytaj_konfiguracje
 from moralnosc.petla import uruchom_przebieg
 from moralnosc.seria import BladSerii, wykonaj_serie, wczytaj_serie
-from moralnosc.zapis import przygotuj_zapis
+from moralnosc.zapis import PLIKI_WYNIKOW, przygotuj_zapis, zablokuj_katalog_wynikow
 
 
-PLIKI_WYNIKOW = ("konfiguracja.json", "pokolenia.csv", "agenci.csv", "dylematy.csv")
 NAZWA_GIF = re.compile(r"pokolenie_[0-9]{3,}\.gif", re.IGNORECASE)
-
-
-@contextmanager
-def _blokada_przebiegu(katalog: Path):
-    """Rezerwuje katalog na czas zapisu. System zwalnia blokadę także po awarii."""
-    katalog = katalog.resolve()
-    katalog.parent.mkdir(parents=True, exist_ok=True)
-    sciezka = katalog.parent / f".{katalog.name}.przebieg.lock"
-    # Plik jest wspólnym punktem blokady i musi pozostać między uruchomieniami.
-    with sciezka.open("ab") as plik:
-        try:
-            if os.name == "nt":
-                import msvcrt
-
-                msvcrt.locking(plik.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(plik, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as blad:
-            raise OSError(f"Katalog {katalog} jest zajęty przez inny przebieg: {blad}") from blad
-        yield
 
 
 def _zabezpiecz_wyniki(katalog: Path, *, nadpisz: bool, animacja: bool) -> None:
@@ -95,9 +70,15 @@ def main(argv: list[str] | None = None) -> int:
     argumenty = utworz_parser().parse_args(argv)
 
     if argumenty.polecenie == "seria":
+        def raportuj_postep(numer: int, liczba: int, identyfikator: str) -> None:
+            print(f"Przebieg {numer}/{liczba}: {identyfikator}", flush=True)
+
         try:
             definicja = wczytaj_serie(argumenty.definicja)
-            statusy = wykonaj_serie(definicja)
+            statusy = wykonaj_serie(definicja, raportuj_postep=raportuj_postep)
+        except KeyboardInterrupt:
+            print("Przerwano serię (Ctrl+C). Uruchom to samo polecenie, aby ją wznowić.", file=sys.stderr)
+            return 130
         except (BladSerii, BladKonfiguracji, OSError) as blad:
             print(f"Blad serii: {blad}", file=sys.stderr)
             return 2
@@ -107,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
             if status["blad"]:
                 komunikat += f" ({status['blad']})"
             print(komunikat)
-        return 1 if any(status["status"] == "blad" for status in statusy) else 0
+        return 1 if any(status["status"] != "zakonczony" for status in statusy) else 0
 
     try:
         return _wykonaj_pojedynczy_przebieg(argumenty)
@@ -148,7 +129,7 @@ def _wykonaj_pojedynczy_przebieg(argumenty: argparse.Namespace) -> int:
         return 2
 
     try:
-        with _blokada_przebiegu(katalog):
+        with zablokuj_katalog_wynikow(katalog):
             _zabezpiecz_wyniki(katalog, nadpisz=argumenty.nadpisz, animacja=nagranie is not None)
             zapisz_wyniki = przygotuj_zapis(cfg)
             liczba_pokolen = cfg["przebieg"]["pokolenia"]

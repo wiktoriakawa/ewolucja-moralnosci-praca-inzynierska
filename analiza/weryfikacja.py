@@ -182,7 +182,7 @@ def wykonaj_weryfikacje(
     rozpoczecie = datetime.now().astimezone()
 
     poczatek_serii = perf_counter()
-    statusy = wykonaj_serie(definicja)
+    statusy = wykonaj_serie(definicja, wznawiaj=False)
     czas_serii_s = perf_counter() - poczatek_serii
     zakonczone = [status for status in statusy if status["status"] == "zakonczony"]
     if len(zakonczone) != 2 or len(zakonczone) != len(statusy):

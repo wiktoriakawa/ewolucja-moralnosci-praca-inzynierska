@@ -280,12 +280,17 @@ Linux:
 PYTHONPATH=src python -m moralnosc seria konfiguracje/kalibracja/K1.toml
 ```
 
-Postęp i błędy są zapisywane w pliku `status.csv` w katalogu serii. Istniejące
-niepuste katalogi przebiegów nie są nadpisywane.
+Terminal pokazuje numer bieżącego przebiegu, a plik `status.csv` w katalogu
+serii przechowuje postęp, czasy i błędy. Aby wznowić serię, wykonaj to samo
+polecenie z tą samą konfiguracją. Przebiegi ze statusem `zakonczony`
+zachowują wyniki i czas. Przebiegi `przerwany` oraz `w_toku` liczą się od
+początku z tym samym ziarnem. Program zgłasza konflikt, jeśli zapisana
+konfiguracja się różni albo katalog zawiera wyniki bez wiarygodnego statusu.
 
 Po przerwaniu serii przez `Ctrl+C` bieżący przebieg otrzymuje status
-`przerwany`. Jeżeli przerwano zapis pokolenia, program cofa dopisane
-w jego trakcie dane. Wcześniejsze pokolenia pozostają w plikach.
+`przerwany`, a polecenie kończy się krótkim komunikatem i kodem `130`.
+Jeżeli przerwano zapis pokolenia, program cofa dopisane w jego trakcie
+dane. Wcześniejsze pokolenia pozostają w plikach do ponownego uruchomienia.
 
 Po nagłym zakończeniu procesu status może pozostać `w_toku`. W takiej
 sytuacji za zapisane uznaje się pokolenia z pełnym wierszem zakończonym

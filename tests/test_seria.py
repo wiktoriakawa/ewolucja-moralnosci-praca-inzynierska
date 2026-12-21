@@ -361,7 +361,7 @@ def test_wykonaj_serie_zapisuje_wyniki_i_status_kazdego_przebiegu(
 
 
 def test_wykonaj_serie_nie_nadpisuje_istniejacych_wynikow(tmp_path):
-    """Ponowne uruchomienie pomija niepusty katalog zamiast zmieniać jego pliki."""
+    """Ponowne uruchomienie zachowuje pliki, status i czas gotowego przebiegu."""
     bazowa = tmp_path / "bazowa.toml"
     definicja_toml = tmp_path / "seria.toml"
     katalog = tmp_path / "wyniki"
@@ -375,13 +375,62 @@ def test_wykonaj_serie_nie_nadpisuje_istniejacych_wynikow(tmp_path):
     )
     definicja = seria.wczytaj_serie(definicja_toml)
     seria.wykonaj_serie(definicja)
+    status_przed = (katalog / "status.csv").read_bytes()
     konfiguracja = katalog / "test_jeden_z11" / "konfiguracja.json"
     zawartosc_przed = konfiguracja.read_bytes()
+    czas_pliku = konfiguracja.stat().st_mtime_ns
 
     statusy = seria.wykonaj_serie(definicja)
 
-    assert statusy[0]["status"] == "pominiety"
+    assert statusy[0]["status"] == "zakonczony"
+    assert (katalog / "status.csv").read_bytes() == status_przed
     assert konfiguracja.read_bytes() == zawartosc_przed
+    assert konfiguracja.stat().st_mtime_ns == czas_pliku
+    with pytest.raises(seria.BladSerii, match="pomiar wymaga pustych"):
+        seria.wykonaj_serie(definicja, wznawiaj=False)
+
+
+def test_wykonaj_serie_chroni_niepusty_katalog_bez_statusu(tmp_path):
+    bazowa = tmp_path / "bazowa.toml"
+    definicja_toml = tmp_path / "seria.toml"
+    katalog = tmp_path / "wyniki"
+    _zapisz_bazowa(bazowa)
+    _zapisz_definicje(definicja_toml, bazowa, katalog, ziarna=(11,), warianty=("jeden",))
+    katalog_przebiegu = katalog / "test_jeden_z11"
+    katalog_przebiegu.mkdir(parents=True)
+    plik = katalog_przebiegu / "agenci.csv"
+    plik.write_bytes(b"istniejace wyniki\n")
+
+    [status] = seria.wykonaj_serie(seria.wczytaj_serie(definicja_toml))
+
+    assert status["status"] == "pominiety"
+    assert plik.read_bytes() == b"istniejace wyniki\n"
+
+
+def test_wznowienie_odrzuca_zmiane_konfiguracji(tmp_path, monkeypatch):
+    bazowa = tmp_path / "bazowa.toml"
+    definicja_toml = tmp_path / "seria.toml"
+    katalog = tmp_path / "wyniki"
+    _zapisz_bazowa(bazowa)
+    _zapisz_definicje(definicja_toml, bazowa, katalog, ziarna=(11,), warianty=("jeden",))
+
+    def przerwij(*_args, **_kwargs):
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as zmiany:
+        zmiany.setattr(seria, "uruchom_przebieg", przerwij)
+        with pytest.raises(KeyboardInterrupt):
+            seria.wykonaj_serie(seria.wczytaj_serie(definicja_toml))
+
+    status_przed = (katalog / "status.csv").read_bytes()
+    plik = katalog / "test_jeden_z11" / "konfiguracja.json"
+    konfiguracja_przed = plik.read_bytes()
+    _zapisz_definicje(definicja_toml, bazowa, katalog, ziarna=(11,), warianty=("jeden",), bez_dylematow=True)
+
+    with pytest.raises(seria.BladSerii, match="zapisana konfiguracja różni się"):
+        seria.wykonaj_serie(seria.wczytaj_serie(definicja_toml))
+    assert (katalog / "status.csv").read_bytes() == status_przed
+    assert plik.read_bytes() == konfiguracja_przed
 
 
 def test_wykonaj_serie_kontynuuje_po_bledzie_jednego_przebiegu(tmp_path, monkeypatch):

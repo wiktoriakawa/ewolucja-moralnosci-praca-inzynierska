@@ -1,11 +1,15 @@
 """Strumieniowy zapis konfiguracji i wyników przebiegu."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import csv
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import platform
 import subprocess
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 from numpy.typing import NDArray
@@ -18,6 +22,31 @@ from moralnosc.pomiar import (
     Pomiar,
 )
 from moralnosc.stan import LICZBA_AKCJI, Stan
+
+
+PLIKI_WYNIKOW = ("konfiguracja.json", "pokolenia.csv", "agenci.csv", "dylematy.csv")
+
+
+@contextmanager
+def zablokuj_katalog_wynikow(katalog: Path) -> Iterator[None]:
+    """Rezerwuje katalog na czas zapisu. System zwalnia blokadę także po awarii."""
+    katalog = katalog.resolve()
+    katalog.parent.mkdir(parents=True, exist_ok=True)
+    sciezka = katalog.parent / f".{katalog.name}.przebieg.lock"
+    # Plik jest wspólnym punktem blokady i musi pozostać między uruchomieniami.
+    with sciezka.open("ab") as plik:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(plik.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(plik, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as blad:
+            raise OSError(f"Katalog {katalog} jest zajęty przez inny przebieg: {blad}") from blad
+        yield
 
 
 KOLUMNY_POKOLENIA = (
@@ -90,9 +119,20 @@ def zapisz_konfiguracje(cfg: dict, katalog: str | Path) -> Path:
             "numpy": np.__version__,
         },
     }
-    with sciezka.open("w", encoding="utf-8") as plik:
-        json.dump(dane, plik, ensure_ascii=False, indent=2)
-        plik.write("\n")
+    tymczasowa = None
+    try:
+        # Awaria przed podmianą zostawia pusty katalog przebiegu albo poprzedni JSON.
+        with NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=katalog.resolve().parent, prefix=".konfiguracja-",
+            suffix=".tmp", delete=False,
+        ) as plik:
+            tymczasowa = Path(plik.name)
+            json.dump(dane, plik, ensure_ascii=False, indent=2)
+            plik.write("\n")
+        tymczasowa.replace(sciezka)
+    finally:
+        if tymczasowa is not None:
+            tymczasowa.unlink(missing_ok=True)
     return sciezka
 
 
