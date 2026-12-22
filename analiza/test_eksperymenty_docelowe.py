@@ -154,7 +154,9 @@ def test_porownania_i_przewidywania_wskazuja_warianty_z_planu():
     }
     porownania = {p for zestaw in docelowe.POROWNANIA.values() for p in zestaw}
 
-    assert {s: len(z) for s, z in docelowe.POROWNANIA.items()} == {"A": 16, "B": 13, "C": 4, "C_ruch": 2}
+    assert {s: len(z) for s, z in docelowe.POROWNANIA.items()} == {
+        "A": 16, "B": 13, "C": 4, "C_ruch": 2, "D": 10,
+    }
     assert all((s, w) in warianty and (sr, o) in warianty for s, w, sr, o in porownania)
     for p in docelowe.PRZEWIDYWANIA:
         assert p.wariant in warianty

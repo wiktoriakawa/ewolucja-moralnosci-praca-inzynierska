@@ -1,4 +1,4 @@
-"""Analiza serii docelowych A, B, C i C_ruch: CA-1–CA-4 (plan_eksperymentow.md, #100 i #101)."""
+"""Analiza serii docelowych A, B, C, C_ruch i D: CA-1–CA-4, sieci i stabilność (plan_eksperymentow.md)."""
 
 import argparse
 from dataclasses import dataclass
@@ -12,12 +12,13 @@ import numpy as np
 import pandas as pd
 
 from analiza import eksperymenty_wstepne as wstepne
+from analiza import konfiguracje_sieci, stabilnosc
 from moralnosc.pomiar import PRZYCZYNA_KONIEC_POKOLENIA
 from moralnosc.seria import wczytaj_serie
 
 
 KATALOG_SERII = Path(__file__).resolve().parents[1] / "konfiguracje" / "eksperymenty"
-SERIE = ("A", "B", "C", "C_ruch")
+SERIE = ("A", "B", "C", "C_ruch", "D")
 OKNO = 20  # pokolenia 180–199 z 200 (plan, sekcja 3)
 PROG_POMIJALNOSCI = 0.05  # plan, sekcja 6
 UDZIAL_ZGODNYCH = 0.75  # 15 z 20 ziaren (plan, sekcja 6)
@@ -43,6 +44,7 @@ POROWNANIA = {
     ),
     "C": tuple(("C", f"a{a}_k{k}", "C", f"a0.95_k{k}") for k in (1, 4) for a in ("0.85", "2")),
     "C_ruch": tuple(("C_ruch", f"ruch{r}", "A", "k1_R2") for r in ("0.25", "0.5")),
+    "D": konfiguracje_sieci.POROWNANIA,
 }
 
 MIARY_WYKRESOW = {
@@ -50,6 +52,7 @@ MIARY_WYKRESOW = {
     "B": (("K_D", "Udział kradzieży (K/D)"), ("zywi_srednia", "Średnia liczba żywych")),
     "C": (("M_pop", "Współczynnik moralności $M_{pop}$"), ("udzial_ruchu", "Udział ruchu")),
     "C_ruch": (("udzial_ruchu", "Udział ruchu"), ("zywi_srednia", "Średnia liczba żywych")),
+    "D": (("zasoby_zywych", "Średnie zasoby żywych"), ("S_D", "Udział dzieleń (S/D)")),
 }
 KOLUMNY_WYKRESU_CA1 = {"A": 6, "C": 3}
 KLASY = (("udzial_dzielacych", "Dzielący", "#3E7C59"), ("udzial_kradnacych", "Kradnący", "#A05C43"),
@@ -123,6 +126,10 @@ PRZEWIDYWANIA = (
     *(P("CA-3", "udzial_dzielacych", "0", ("A", f"k{k}_R63")) for k in (1, 2, 3, 4, 6, 8)),
     # CA-3: kradnący występują tylko przy p = 1 (seria B).
     *(P("CA-3", "udzial_kradnacych", "0", ("B", f"p{p}_R{r}")) for r in (2, 63) for p in ("0", "0.25", "0.5", "0.75")),
+    # D: przy k = 1 sieć liniowa ma zasoby co najmniej takie jak h = 8, a S/D i K/D prawie nie zależą od h.
+    # Warianty z k = 8 są rozpoznawcze – bez przewidywań.
+    P("D", "zasoby_zywych", "+", ("D", "h0"), ("D", "h8")),
+    *(P("D", miara, "0", ("D", f"h{h}"), ("D", "h8")) for h in (0, 4, 16) for miara in ("S_D", "K_D")),
 )
 
 # Przewidywania o liczbie ziaren: (id, (seria, wariant), miara, najmniej, najwięcej).
@@ -169,6 +176,14 @@ def miary_strategii(
         "udzial_kradnacych": kradnacy.sum() / n if n else np.nan,
         "udzial_obojetnych": (~dzielacy & ~kradnacy).sum() / n if n else np.nan,
         "udzial_malo_dylematow": 1 - n / len(w_oknie) if len(w_oknie) else np.nan,
+    }
+
+
+def _miary_dodatkowe(pokolenia: pd.DataFrame, agenci: pd.DataFrame, limit: int, okno: int) -> dict:
+    """Wynik główny CA-2 i CA-3 oraz te same miary dla innych a i D_min (#77)."""
+    return {
+        **miary_strategii(pokolenia, agenci, limit, okno),
+        **stabilnosc.miary_kombinacji(miary_strategii, pokolenia, agenci, limit, okno),
     }
 
 
@@ -415,8 +430,9 @@ def analizuj(katalog: Path, wyjscie: Path, katalog_serii: Path = KATALOG_SERII,
     limity = {seria: int(d.stale["przebieg.pokolenia"]) for seria, d in definicje.items()}
 
     miary, kontrole, metadane = wstepne.wczytaj_miary(
-        katalog, katalog_serii, limity, ziarna, okno, dodatkowe_miary=miary_strategii
+        katalog, katalog_serii, limity, ziarna, okno, dodatkowe_miary=_miary_dodatkowe
     )
+    miary, kombinacje = stabilnosc.rozdziel(miary)
     kontrole.to_csv(wyjscie / "kontrola_jakosci.csv", index=False)
     podsumowanie = wstepne.podsumuj_warianty(miary)
     pary = wstepne.porownaj_pary(miary, POROWNANIA)
@@ -437,6 +453,8 @@ def analizuj(katalog: Path, wyjscie: Path, katalog_serii: Path = KATALOG_SERII,
     )
     _materialy(podsumowanie, pary, oceny, wyjscie)
     _materialy_strategii(miary, podsumowanie, wyjscie)
+    stabilnosc.zapisz(kombinacje, wyjscie)
+    konfiguracje_sieci.zapisz(katalog, definicje["D"], limity["D"], miary, kontrole, podsumowanie, wyjscie)
     for seria in KOLUMNY_WYKRESU_CA1:
         wykres_m_pop(przebiegi, seria, wyjscie / f"CA1_{seria}_M_pop.pdf")
     return kontrole
@@ -447,7 +465,7 @@ def main(argv: list[str] | None = None) -> int:
         ustaw_kodowanie = getattr(strumien, "reconfigure", None)
         if ustaw_kodowanie is not None:
             ustaw_kodowanie(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Analiza serii docelowych A, B, C i C_ruch (CA-1–CA-4).")
+    parser = argparse.ArgumentParser(description="Analiza serii docelowych A, B, C, C_ruch i D.")
     parser.add_argument("katalog", nargs="?", type=Path, default=Path("wyniki/KM4"))
     parser.add_argument("--wyjscie", type=Path, default=Path("wyniki/analiza/KM4-docelowe"))
     parser.add_argument("--katalog-serii", type=Path, default=KATALOG_SERII,

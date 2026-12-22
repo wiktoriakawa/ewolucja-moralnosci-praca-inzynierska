@@ -306,3 +306,37 @@ python -m analiza.zgodnosc_pilotazu wyniki/KM4/wrazliwosc "sciezka/do/archiwum/p
 ```bash
 PYTHONPATH=src python -m analiza.zgodnosc_pilotazu wyniki/KM4/wrazliwosc "sciezka/do/archiwum/plik_z_pokoleniami.csv"
 ```
+
+## Serie docelowe
+
+Analiza serii A, B, C, C_ruch i D według `konfiguracje/eksperymenty/plan_eksperymentow.md`
+(okno 180–199, ziarna 1001–1020). Wszystkie tabele i wykresy tworzy jedno polecenie:
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m analiza.eksperymenty_docelowe wyniki/KM4
+```
+
+Raport trafia do `wyniki/analiza/KM4-docelowe`. Potrzebne są zakończone przebiegi
+wszystkich pięciu serii. Przebiegi niezaliczone w kontroli jakości są wyłączane i wypisane na końcu.
+
+| Plik | Zawartość |
+|---|---|
+| `przewidywania.csv`, `przewidywania_liczbowe.csv` | Ocena każdego przewidywania z planu (sekcje 6 i 7). |
+| `roznice_par.csv`, `<seria>_*.tex`, `<seria>_efekty.pdf` | Porównania wariantów w parach ziaren. |
+| `CA1_*`, `CA2_*`, `CA3_*` | Moralność w czasie, moralność a przeżycie i kwalifikacja, klasy strategii. |
+| `D_sieci.*`, `D_sonda.tex`, `D_w_czasie.pdf` | Sieci o różnym h: okno, pokolenia 30–39, czas, pokolenie 0. |
+| `D_sieci_roznice.csv` | Zasoby w pokoleniach 30–39 i czas na pokolenie w parach ziaren. |
+| `stabilnosc_CA2*`, `stabilnosc_CA3*` | Te same wnioski dla a ∈ {1, 2, 5} i D_min ∈ {3, 5, 10}. |
+
+W serii D pary ziaren mają wspólną tylko planszę, a większa sieć od pokolenia 0 decyduje
+mniej losowo (`pewnosc_p0` w `D_sieci.csv`). Różnice między h nie wynikają więc tylko
+z wielkości sieci (plan, sekcja 12).
+
+Pliki CSV nie zapisują, czy ruch się udał. Udział ruchów w ścianę liczy osobne polecenie,
+które powtarza po 5 przebiegów z kosztem ruchu 0; 0,25 i 0,5 (ok. 10 minut)
+i sprawdza ich zgodność z zapisanymi wynikami:
+
+```powershell
+python -m analiza.pchanie_sciany wyniki/KM4
+```
