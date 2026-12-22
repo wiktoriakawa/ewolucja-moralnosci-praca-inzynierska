@@ -134,8 +134,6 @@ def ocen(
 def _wynik_poziomu(miary: pd.DataFrame, p: Przewidywanie) -> dict:
     seria, wariant = p.wariant
     wybor = miary["seria"].eq(seria) & miary["wariant"].eq(wariant)
-    if not wybor.any():
-        raise KeyError(f"{p.id}: brak wariantu {seria}/{wariant}")
     wartosci = miary.loc[wybor, p.miara].dropna().to_numpy(dtype=float)
     if not len(wartosci):
         return {"srednia": np.nan, "pu95_dol": np.nan, "pu95_gora": np.nan, "n": 0, "zgodne": 0}
@@ -179,17 +177,44 @@ def ocen_przewidywania(
     return pd.DataFrame(rekordy)
 
 
-def ocen_przewidywania_liczbowe(podsumowanie: pd.DataFrame) -> pd.DataFrame:
-    """Sprawdza przewidywania o liczbie ziaren (np. utrwalona kradzież, wymarcia)."""
-    tabela = podsumowanie.set_index(["seria", "wariant"])
-    tabela["n_wymarlych"] = tabela["n_ziaren"] - tabela["n_bez_wymarcia"]
+def liczby_ziaren(miary: pd.DataFrame) -> pd.DataFrame:
+    """Na wariant: ile ziaren spełnia warunek i ile ma wynik (kolumny `_ocenione`).
+
+    Wymarcie jest wynikiem: warunek niespełniony. Bez wyniku jest żywe ziarno, któremu brakuje miar.
+    """
+    wymarle = miary["wymarcie"].eq(1)
+    liczby = miary[["seria", "wariant"]].assign(
+        n_wymarlych=wymarle,
+        n_wymarlych_ocenione=True,
+        n_K_D_utrwalone=miary["K_D"].ge(wstepne.PROG_UTRWALENIA),
+        n_K_D_utrwalone_ocenione=wymarle | miary["K_D"].notna(),
+    )
+    return liczby.groupby(["seria", "wariant"], sort=False).sum()
+
+
+def ocen_liczbe(wartosc: int, ocenione: int, planowane: int, najmniej: int, najwiecej: int) -> str:
+    """Ocenia liczbę ziaren; „nierozstrzygnięte”, gdy brakujące ziarna mogłyby zmienić ocenę."""
+    if not ocenione:
+        return "brak danych"
+    najwyzej = wartosc + planowane - ocenione  # gdyby każde brakujące ziarno spełniło warunek
+    if najmniej <= wartosc and najwyzej <= najwiecej:
+        return "potwierdzone"
+    if wartosc > najwiecej or najwyzej < najmniej:
+        return "niepotwierdzone"
+    return "nierozstrzygnięte"
+
+
+def ocen_przewidywania_liczbowe(tabela: pd.DataFrame, planowane: int) -> pd.DataFrame:
+    """Sprawdza przewidywania o liczbie ziaren; `tabela` z liczby_ziaren."""
     rekordy = []
     for id_, wariant, miara, najmniej, najwiecej in PRZEWIDYWANIA_LICZBOWE:
-        wartosc = int(tabela.loc[wariant, miara])
+        wartosc, ocenione = 0, 0
+        if wariant in tabela.index:
+            wartosc, ocenione = (int(n) for n in tabela.loc[wariant, [miara, f"{miara}_ocenione"]])
         rekordy.append({
             "id": id_, "wariant": "/".join(wariant), "miara": miara, "wartosc": wartosc,
-            "zakres": f"{najmniej}–{najwiecej}",
-            "ocena": "potwierdzone" if najmniej <= wartosc <= najwiecej else "niepotwierdzone",
+            "ocenione": ocenione, "planowane": planowane, "zakres": f"{najmniej}–{najwiecej}",
+            "ocena": ocen_liczbe(wartosc, ocenione, planowane, najmniej, najwiecej),
         })
     return pd.DataFrame(rekordy)
 
@@ -279,7 +304,7 @@ def analizuj(katalog: Path, wyjscie: Path, katalog_serii: Path = KATALOG_SERII,
     podsumowanie = wstepne.podsumuj_warianty(miary)
     pary = wstepne.porownaj_pary(miary, POROWNANIA)
     oceny = ocen_przewidywania(miary, pary, PRZEWIDYWANIA, math.ceil(UDZIAL_ZGODNYCH * len(ziarna)))
-    liczbowe = ocen_przewidywania_liczbowe(podsumowanie)
+    liczbowe = ocen_przewidywania_liczbowe(liczby_ziaren(miary), len(ziarna))
     przebiegi = m_pop_w_czasie(katalog, kontrole, tuple(KOLUMNY_WYKRESU_CA1))
 
     miary.to_csv(wyjscie / "miary_ziaren.csv", index=False)

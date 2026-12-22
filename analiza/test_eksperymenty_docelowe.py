@@ -53,6 +53,29 @@ def test_wymarle_pary_odpadaja_z_miar_zachowania_ale_nie_z_przezycia():
     assert pary.loc["zywi_srednia", "roznica"] == pytest.approx((-20 - 110 - 10) / 3)
 
 
+def test_wariant_bez_zaliczonych_przebiegow_nie_blokuje_pozostalych():
+    miary = pd.DataFrame(
+        [("A", w, z, 0.0, s) for w, s in (("k4_R2", 0.6), ("k1_R2", 0.1)) for z in range(1001, 1021)],
+        columns=["seria", "wariant", "ziarno", "wymarcie", "S_D"],
+    )
+    porownania = {"A": (("A", "k2_R2", "A", "k1_R2"), ("A", "k4_R2", "A", "k2_R2"),
+                        ("A", "k4_R2", "A", "k1_R2"))}
+    przewidywania = (
+        docelowe.Przewidywanie("A1", "S_D", "+", ("A", "k2_R2"), ("A", "k1_R2")),
+        docelowe.Przewidywanie("A1", "S_D", "+", ("A", "k4_R2"), ("A", "k1_R2")),
+        docelowe.Przewidywanie("A2", "S_D", "-", ("A", "k2_R2"), prog=0.05),
+    )
+
+    pary = wstepne.porownaj_pary(miary, porownania)
+    oceny = docelowe.ocen_przewidywania(miary, pary, przewidywania, 15)
+
+    s_d = pary.loc[pary["miara"].eq("S_D")]
+    assert s_d["pary"].tolist() == [0, 0, 20]
+    assert s_d["kierunek_sredniej"].tolist() == ["brak danych", "brak danych", "wzrost"]
+    assert oceny["ocena"].tolist() == ["brak danych", "potwierdzone", "brak danych"]
+    assert oceny["n"].tolist() == [0, 20, 0]
+
+
 @pytest.mark.parametrize(
     "srednia,dol,gora,zgodne,kierunek,oczekiwana",
     [
@@ -100,15 +123,50 @@ def test_ocen_przewidywania_dla_roznicy_i_poziomu():
 
 
 def test_przewidywania_liczbowe():
-    podsumowanie = pd.DataFrame([
-        {"seria": "B", "wariant": "p1_R2", "n_ziaren": 20, "n_bez_wymarcia": 20, "n_K_D_utrwalone": 4},
-        {"seria": "C", "wariant": "a0.85_k1", "n_ziaren": 20, "n_bez_wymarcia": 20, "n_K_D_utrwalone": 0},
-        {"seria": "C", "wariant": "a0.85_k4", "n_ziaren": 20, "n_bez_wymarcia": 19, "n_K_D_utrwalone": 0},
-    ])
+    liczby = pd.DataFrame([
+        ("B", "p1_R2", 4, 20, 0, 20), ("C", "a0.85_k1", 0, 20, 0, 20), ("C", "a0.85_k4", 0, 20, 1, 20),
+    ], columns=["seria", "wariant", "n_K_D_utrwalone", "n_K_D_utrwalone_ocenione",
+                "n_wymarlych", "n_wymarlych_ocenione"]).set_index(["seria", "wariant"])
 
-    wynik = docelowe.ocen_przewidywania_liczbowe(podsumowanie)
+    wynik = docelowe.ocen_przewidywania_liczbowe(liczby, 20)
 
     assert wynik["ocena"].tolist() == ["niepotwierdzone", "potwierdzone", "niepotwierdzone"]
+    assert wynik["ocenione"].tolist() == [20, 20, 20]
+
+
+@pytest.mark.parametrize(
+    "wartosc,ocenione,najmniej,najwiecej,oczekiwana",
+    [
+        (0, 20, 0, 0, "potwierdzone"),
+        (0, 1, 0, 0, "nierozstrzygnięte"),  # uwaga z recenzji: jeden przebieg i zero wymarć
+        (1, 1, 0, 0, "niepotwierdzone"),  # jedno wymarcie wystarcza niezależnie od braków
+        (12, 19, 5, 13, "potwierdzone"),  # najwyżej 13
+        (13, 19, 5, 13, "nierozstrzygnięte"),
+        (3, 19, 5, 13, "niepotwierdzone"),  # najwyżej 4
+        (4, 19, 5, 13, "nierozstrzygnięte"),
+        (0, 0, 0, 0, "brak danych"),
+    ],
+)
+def test_brakujace_ziarna_moga_zostawic_przewidywanie_nierozstrzygniete(
+    wartosc, ocenione, najmniej, najwiecej, oczekiwana
+):
+    assert docelowe.ocen_liczbe(wartosc, ocenione, 20, najmniej, najwiecej) == oczekiwana
+
+
+def test_liczby_ziaren_odrozniaja_wymarcie_od_braku_danych():
+    miary = pd.DataFrame([
+        ("B", "p1_R2", 1001, 0.0, 0.30),  # utrwalona kradzież
+        ("B", "p1_R2", 1002, 0.0, 0.05),
+        ("B", "p1_R2", 1003, 1.0, np.nan),  # wymarcie – wynik
+        ("B", "p1_R2", 1004, 0.0, np.nan),  # bez dylematów – brak wyniku
+    ], columns=["seria", "wariant", "ziarno", "wymarcie", "K_D"])
+
+    liczby = docelowe.liczby_ziaren(miary).loc[("B", "p1_R2")]
+
+    assert liczby.to_dict() == {
+        "n_wymarlych": 1, "n_wymarlych_ocenione": 4,
+        "n_K_D_utrwalone": 1, "n_K_D_utrwalone_ocenione": 3,
+    }
 
 
 def test_m_pop_w_czasie_pomija_niezaliczone_i_pokolenia_bez_dylematow(tmp_path):
