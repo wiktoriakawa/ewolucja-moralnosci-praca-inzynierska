@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import platform
 import subprocess
-from tempfile import NamedTemporaryFile
+from uuid import uuid4
 
 import numpy as np
 from numpy.typing import NDArray
@@ -122,11 +122,10 @@ def zapisz_konfiguracje(cfg: dict, katalog: str | Path) -> Path:
     tymczasowa = None
     try:
         # Awaria przed podmianą zostawia pusty katalog przebiegu albo poprzedni JSON.
-        with NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=katalog.resolve().parent, prefix=".konfiguracja-",
-            suffix=".tmp", delete=False,
-        ) as plik:
-            tymczasowa = Path(plik.name)
+        sciezka_tmp = katalog.resolve().parent / f".konfiguracja-{uuid4().hex}.tmp"
+        # Tryb „x” tworzy plik wyłącznie dla tego zapisu z prawami zgodnymi z umask.
+        with sciezka_tmp.open("x", encoding="utf-8") as plik:
+            tymczasowa = sciezka_tmp
             json.dump(dane, plik, ensure_ascii=False, indent=2)
             plik.write("\n")
         tymczasowa.replace(sciezka)

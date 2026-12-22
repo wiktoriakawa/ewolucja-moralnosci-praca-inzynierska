@@ -1,6 +1,10 @@
 """Test interfejsu uruchamiania przebiegu z pliku konfiguracyjnego."""
 
+import csv
 import json
+import os
+import subprocess
+import sys
 
 from PIL import Image
 import pytest
@@ -84,6 +88,27 @@ def test_main_uruchamia_przebieg_i_zapisuje_wyniki(tmp_path):
         zapisana_konfiguracja = json.load(plik)["konfiguracja"]
     assert zapisana_konfiguracja["przebieg"]["ziarno"] == 67
     assert zapisana_konfiguracja["przebieg"]["pokolenia"] == 2
+
+
+def test_przebieg_z_przekierowanym_wyjsciem_i_kodowaniem_cp1252(tmp_path):
+    konfiguracja = tmp_path / "test.toml"
+    katalog_wynikow = tmp_path / "wyniki"
+    _utworz_toml(konfiguracja, katalog_wynikow)
+
+    log = tmp_path / "przebieg.log"
+    with log.open("wb") as wyjscie:
+        wynik = subprocess.run(
+            [sys.executable, "-m", "moralnosc", "przebieg", str(konfiguracja)],
+            env={**os.environ, "PYTHONIOENCODING": "cp1252"},
+            stdout=wyjscie,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+
+    assert wynik.returncode == 0, wynik.stderr.decode("utf-8", errors="replace")
+    assert "Zakończono pokolenie 1" in log.read_text(encoding="utf-8")
+    with (katalog_wynikow / "pokolenia.csv").open(encoding="utf-8", newline="") as plik:
+        assert [wiersz["pokolenie"] for wiersz in csv.DictReader(plik)] == ["0", "1"]
 
 
 def test_animacja_zapisuje_wybrane_pokolenia_bez_zmian_w_csv(tmp_path):

@@ -67,6 +67,11 @@ def utworz_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     """Obsługuje argumenty, uruchamia przebieg i zapisuje jego wyniki."""
+    for strumien in (sys.stdout, sys.stderr):
+        ustaw_kodowanie = getattr(strumien, "reconfigure", None)
+        if ustaw_kodowanie is not None:
+            ustaw_kodowanie(encoding="utf-8")
+
     argumenty = utworz_parser().parse_args(argv)
 
     if argumenty.polecenie == "seria":

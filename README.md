@@ -286,6 +286,8 @@ polecenie z tą samą konfiguracją. Przebiegi ze statusem `zakonczony`
 zachowują wyniki i czas. Przebiegi `przerwany` oraz `w_toku` liczą się od
 początku z tym samym ziarnem. Program zgłasza konflikt, jeśli zapisana
 konfiguracja się różni albo katalog zawiera wyniki bez wiarygodnego statusu.
+Przebieg ze statusem `blad` zostanie uruchomiony ponownie tylko wtedy, gdy
+jego katalog wynikowy jest pusty lub jeszcze nie istnieje.
 
 Po przerwaniu serii przez `Ctrl+C` bieżący przebieg otrzymuje status
 `przerwany`, a polecenie kończy się krótkim komunikatem i kodem `130`.
