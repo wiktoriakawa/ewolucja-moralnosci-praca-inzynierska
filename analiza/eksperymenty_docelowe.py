@@ -194,8 +194,6 @@ def ocen(
 def poziom_miary(miary: pd.DataFrame, seria: str, wariant: str, miara: str) -> tuple[np.ndarray, float, float]:
     """Wartości miary w ziarnach wariantu (bez braków) i 95% PU ich średniej."""
     wybor = miary["seria"].eq(seria) & miary["wariant"].eq(wariant)
-    if not wybor.any():
-        raise KeyError(f"brak wariantu {seria}/{wariant}")
     wartosci = miary.loc[wybor, miara].dropna().to_numpy(dtype=float)
     if not len(wartosci):
         return wartosci, np.nan, np.nan
@@ -245,28 +243,48 @@ def ocen_przewidywania(
 
 
 def liczby_ziaren(miary: pd.DataFrame) -> pd.DataFrame:
-    """Na wariant: ziarna, wymarcia, utrwalona kradzież i zgodność klasy kradnących z utrwaleniem."""
-    zyje = miary["wymarcie"].eq(0)
+    """Na wariant: ile ziaren spełnia warunek i ile ma wynik (kolumny `_ocenione`).
+
+    Wymarcie jest wynikiem: warunek niespełniony. Bez wyniku jest żywe ziarno, któremu brakuje miar.
+    """
+    wymarle = miary["wymarcie"].eq(1)
     utrwalona = miary["K_D"].ge(wstepne.PROG_UTRWALENIA)
     klasa = miary["udzial_kradnacych"].ge(PROG_OBECNOSCI)
-    liczby = miary.assign(
-        n_ziaren=1, n_wymarlych=miary["wymarcie"].astype(int),
-        n_K_D_utrwalone=(zyje & utrwalona).astype(int),
-        n_kradnacy_zgodni=(zyje & utrwalona.eq(klasa)).astype(int),
+    obie_miary = miary[["K_D", "udzial_kradnacych"]].notna().all(axis=1)
+    liczby = miary[["seria", "wariant"]].assign(
+        n_wymarlych=wymarle,
+        n_wymarlych_ocenione=True,
+        n_K_D_utrwalone=utrwalona,
+        n_K_D_utrwalone_ocenione=wymarle | miary["K_D"].notna(),
+        n_kradnacy_zgodni=obie_miary & utrwalona.eq(klasa),
+        n_kradnacy_zgodni_ocenione=wymarle | obie_miary,
     )
-    kolumny = ["n_ziaren", "n_wymarlych", "n_K_D_utrwalone", "n_kradnacy_zgodni"]
-    return liczby.groupby(["seria", "wariant"], sort=False)[kolumny].sum()
+    return liczby.groupby(["seria", "wariant"], sort=False).sum()
 
 
-def ocen_przewidywania_liczbowe(tabela: pd.DataFrame) -> pd.DataFrame:
+def ocen_liczbe(wartosc: int, ocenione: int, planowane: int, najmniej: int, najwiecej: int) -> str:
+    """Ocenia liczbę ziaren; „nierozstrzygnięte”, gdy brakujące ziarna mogłyby zmienić ocenę."""
+    if not ocenione:
+        return "brak danych"
+    najwyzej = wartosc + planowane - ocenione  # gdyby każde brakujące ziarno spełniło warunek
+    if najmniej <= wartosc and najwyzej <= najwiecej:
+        return "potwierdzone"
+    if wartosc > najwiecej or najwyzej < najmniej:
+        return "niepotwierdzone"
+    return "nierozstrzygnięte"
+
+
+def ocen_przewidywania_liczbowe(tabela: pd.DataFrame, planowane: int) -> pd.DataFrame:
     """Sprawdza przewidywania o liczbie ziaren; `tabela` z liczby_ziaren."""
     rekordy = []
     for id_, wariant, miara, najmniej, najwiecej in PRZEWIDYWANIA_LICZBOWE:
-        wartosc = int(tabela.loc[wariant, miara])
+        wartosc, ocenione = 0, 0
+        if wariant in tabela.index:
+            wartosc, ocenione = (int(n) for n in tabela.loc[wariant, [miara, f"{miara}_ocenione"]])
         rekordy.append({
             "id": id_, "wariant": "/".join(wariant), "miara": miara, "wartosc": wartosc,
-            "zakres": f"{najmniej}–{najwiecej}",
-            "ocena": "potwierdzone" if najmniej <= wartosc <= najwiecej else "niepotwierdzone",
+            "ocenione": ocenione, "planowane": planowane, "zakres": f"{najmniej}–{najwiecej}",
+            "ocena": ocen_liczbe(wartosc, ocenione, planowane, najmniej, najwiecej),
         })
     return pd.DataFrame(rekordy)
 
@@ -368,8 +386,9 @@ def _materialy_strategii(miary: pd.DataFrame, podsumowanie: pd.DataFrame, wyjsci
 
     kradziez = miary.loc[miary["seria"].eq("B") & miary["wariant"].isin(["p1_R2", "p1_R63"]),
                          ["wariant", "ziarno", "wymarcie", "K_D", "udzial_kradnacych"]].copy()
-    kradziez["utrwalona"] = kradziez["K_D"].ge(wstepne.PROG_UTRWALENIA)
-    kradziez["klasa_wystepuje"] = kradziez["udzial_kradnacych"].ge(PROG_OBECNOSCI)
+    for kolumna, miara, prog in (("utrwalona", "K_D", wstepne.PROG_UTRWALENIA),
+                                 ("klasa_wystepuje", "udzial_kradnacych", PROG_OBECNOSCI)):
+        kradziez[kolumna] = kradziez[miara].ge(prog).where(kradziez[miara].notna())  # brak miary – puste pole
     kradziez.to_csv(wyjscie / "CA3_kradnacy_p1.csv", index=False)
 
 
@@ -421,7 +440,7 @@ def analizuj(katalog: Path, wyjscie: Path, katalog_serii: Path = KATALOG_SERII,
     podsumowanie = wstepne.podsumuj_warianty(miary)
     pary = wstepne.porownaj_pary(miary, POROWNANIA)
     oceny = ocen_przewidywania(miary, pary, PRZEWIDYWANIA, math.ceil(UDZIAL_ZGODNYCH * len(ziarna)))
-    liczbowe = ocen_przewidywania_liczbowe(liczby_ziaren(miary))
+    liczbowe = ocen_przewidywania_liczbowe(liczby_ziaren(miary), len(ziarna))
     przebiegi = m_pop_w_czasie(katalog, kontrole, tuple(KOLUMNY_WYKRESU_CA1))
 
     miary.to_csv(wyjscie / "miary_ziaren.csv", index=False)
