@@ -81,6 +81,10 @@ Skrypt tworzy:
 - `kontrola_jakosci.csv` – wynik każdej kontroli wraz ze szczegółami;
 - `pokolenia_analiza.csv` – dane pokoleń rozszerzone o `M_pop` i liczbę
   rodziców;
+- `agenci_analiza.csv` – jeden wiersz na agenta i pokolenie, z kolumnami
+  `pokolenie`, `id`, `S`, `K`, `D`, `M` i `M_wyg`. Skrypt liczy `M = (S - K) / D`
+  i `M_wyg = (S - K) / (D + 2)` z `agenci.csv`. Przy `D = 0` pole `M` jest
+  puste, a `M_wyg` wynosi `0`;
 - `przezywalnosc.png` – przeżywalność w kolejnych pokoleniach;
 - `moralnosc_populacji.png` – wartość `M_pop` w kolejnych pokoleniach;
 - `liczba_rodzicow.png` – liczbę rodziców w kolejnych pokoleniach.
