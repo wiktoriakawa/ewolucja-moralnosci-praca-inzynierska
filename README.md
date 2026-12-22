@@ -122,6 +122,18 @@ Z okna można otworzyć folder wyników albo wybrać utworzony GIF.
 W Linuksie przyciski otwierania korzystają z `xdg-open`.
 Szczegóły dylematów (`dylematy.csv`) są domyślnie wyłączone w GUI.
 
+Po zakończeniu przebiegu okno przechodzi na kartę **Wyniki**. Są na niej
+cztery liczby z ostatnich 10 pokoleń: średnia liczba żywych na końcu
+pokolenia, udział dzieleń, udział kradzieży i moralność populacji `M_pop`.
+Udziały i `M_pop` liczone są z sum `S`, `K` i `D` w tych pokoleniach, tak
+jak w analizie serii. Liczą wybory agentów, także nieudane próby, a liczniki
+na GIF-ie pokazują tylko udane dary i kradzieże. Po wymarciu karta podaje
+pokolenie, w którym populacja wymarła. Obok widać podgląd zapisanego GIF-a.
+Przycisk **Zapisz CSV…** kopiuje `pokolenia.csv`, `agenci.csv`, `konfiguracja.json`
+oraz, jeśli był zapisany, `dylematy.csv` do wybranego folderu. Przed
+nadpisaniem istniejących plików okno pyta o zgodę. Jeśli w folderze jest
+`dylematy.csv` z innego przebiegu, okno prosi o wybranie innego.
+
 ## Uruchamianie przebiegu
 
 Program przyjmuje ścieżkę do pliku konfiguracyjnego TOML. Katalog wyników

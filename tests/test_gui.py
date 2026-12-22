@@ -1,8 +1,18 @@
 """Testy przetwarzania danych formularza bez otwierania okna."""
 
+from itertools import islice
+
+from PIL import Image
 import pytest
 
-from moralnosc.gui import KONFIGURACJA_BAZOWA, _pokolenia_gif, _wartosc, _zapisz_toml
+from moralnosc.gui import (
+    KONFIGURACJA_BAZOWA,
+    WYSOKOSC_PODGLADU,
+    _klatki_podgladu,
+    _pokolenia_gif,
+    _wartosc,
+    _zapisz_toml,
+)
 from moralnosc.konfiguracja import BladKonfiguracji, wczytaj_konfiguracje
 
 
@@ -32,3 +42,17 @@ def test_zapisz_toml_zachowuje_konfiguracje(tmp_path):
     _zapisz_toml(cfg, plik)
 
     assert wczytaj_konfiguracje(plik) == cfg
+
+
+def test_podglad_pokazuje_wszystkie_klatki_w_kolko(tmp_path):
+    """Przy dwóch klatkach (np. wymarcie po pierwszym kroku) widać też ostatnią."""
+    plik = tmp_path / "dwie.gif"
+    czerwona, niebieska = (Image.new("RGB", (400, 640), kolor) for kolor in ("red", "blue"))
+    czerwona.save(plik, save_all=True, append_images=[niebieska], duration=70, loop=0)
+
+    with Image.open(plik) as gif:
+        klatki = list(islice(_klatki_podgladu(gif), 4))
+
+    assert [obraz.getpixel((5, 5)) for obraz, _ in klatki] == [(255, 0, 0), (0, 0, 255)] * 2
+    assert {obraz.size for obraz, _ in klatki} == {(200, WYSOKOSC_PODGLADU)}
+    assert {czas for _, czas in klatki} == {70}
