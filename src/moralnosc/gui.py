@@ -1,5 +1,6 @@
 """Formularz konfiguracji, uruchamiania i podsumowania pojedynczych przebiegów."""
 
+from collections.abc import Iterator
 from copy import deepcopy
 from datetime import datetime
 import json
@@ -13,7 +14,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import warnings
 
-from PIL import Image, ImageTk
+from PIL import Image, ImageSequence, ImageTk
 
 from moralnosc.konfiguracja import BladKonfiguracji, waliduj_konfiguracje, wczytaj_konfiguracje
 from moralnosc.podsumowanie import kopiuj_wyniki, podsumuj_przebieg
@@ -62,9 +63,7 @@ ZAAWANSOWANE = (
     )),
 )
 LISTY = {"siec.tryb": ("softmax", "argmax"), "ewolucja.selekcja": ("top", "prog")}
-# Podgląd pokazuje co drugą klatkę GIF-a w wysokości do 320 pikseli.
-KROK_KLATEK = 2
-WYSOKOSC_PODGLADU = 320
+WYSOKOSC_PODGLADU = 320  # piksele
 
 
 def _wartosc(klucz: str, tekst: str, domyslna: object) -> object:
@@ -99,6 +98,16 @@ def _zapisz_toml(cfg: dict, sciezka: Path) -> None:
     sciezka.write_text("\n\n".join(fragmenty) + "\n", encoding="utf-8")
 
 
+def _klatki_podgladu(gif: Image.Image) -> Iterator[tuple[Image.Image, int]]:
+    """Zwraca w kółko wszystkie klatki GIF-a: obraz do WYSOKOSC_PODGLADU i czas w ms."""
+    while True:
+        for klatka in ImageSequence.Iterator(gif):
+            skala = min(1.0, WYSOKOSC_PODGLADU / klatka.height)
+            rozmiar = (round(klatka.width * skala), round(klatka.height * skala))
+            obraz = klatka.convert("RGB").resize(rozmiar, Image.Resampling.LANCZOS)
+            yield obraz, klatka.info.get("duration", 50)
+
+
 class Formularz:
     def __init__(self, okno: tk.Tk) -> None:
         self.okno = okno
@@ -113,7 +122,7 @@ class Formularz:
         self.proces: subprocess.Popen | None = None
         self.katalog: Path | None = None
         self.gif: Image.Image | None = None
-        self.klatka = 0
+        self.klatki: Iterator[tuple[Image.Image, int]] | None = None
         self.zadanie_animacji: str | None = None
 
         okno.title("Ewolucja moralności")
@@ -336,24 +345,14 @@ class Formularz:
         except OSError as blad:
             self.obraz_gif.configure(image="", text=f"Nie udało się wczytać GIF-a: {blad}")
             return
-        self.klatka = 0
+        self.klatki = _klatki_podgladu(self.gif)
         self._nastepna_klatka()
 
     def _nastepna_klatka(self) -> None:
-        """Pokazuje kolejną klatkę zmniejszoną do WYSOKOSC_PODGLADU; po ostatniej wraca do początku."""
-        try:
-            self.gif.seek(self.klatka)
-        except EOFError:
-            self.klatka = 0
-            self.gif.seek(0)
-        klatka = self.gif.convert("RGB")
-        skala = min(1.0, WYSOKOSC_PODGLADU / klatka.height)
-        klatka = klatka.resize((round(klatka.width * skala), round(klatka.height * skala)), Image.Resampling.LANCZOS)
-        self.foto_gif = ImageTk.PhotoImage(klatka, master=self.okno)
+        obraz, czas_ms = next(self.klatki)
+        self.foto_gif = ImageTk.PhotoImage(obraz, master=self.okno)
         self.obraz_gif.configure(image=self.foto_gif, text="")
-        self.klatka += KROK_KLATEK
-        opoznienie = KROK_KLATEK * self.gif.info.get("duration", 50)
-        self.zadanie_animacji = self.okno.after(opoznienie, self._nastepna_klatka)
+        self.zadanie_animacji = self.okno.after(czas_ms, self._nastepna_klatka)
 
     def _zatrzymaj_animacje(self) -> None:
         if self.zadanie_animacji is not None:
@@ -377,7 +376,7 @@ class Formularz:
                 ):
                     return
                 zapisane = kopiuj_wyniki(dane, cel, nadpisz=True)
-        except OSError as blad:
+        except (OSError, ValueError) as blad:
             messagebox.showerror("Nie udało się zapisać plików", str(blad), parent=self.okno)
             return
         self.zapisano.configure(text=f"Zapisano {', '.join(plik.name for plik in zapisane)} w: {cel}")

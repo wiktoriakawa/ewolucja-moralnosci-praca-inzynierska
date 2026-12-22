@@ -42,6 +42,7 @@ def test_podsumowanie_liczy_ostatnie_dziesiec_pokolen(tmp_path):
     assert [wartosc for _, wartosc, _ in wynik.wiersze()] == ["106,5", "65,0 %", "10,0 %", "0,55"]
     assert wynik.wiersze()[0][2].startswith("Średnio w pokoleniach 2–11;")
     assert "z 10\u00a0000 dylematów" in wynik.wiersze()[1][2]
+    assert "wybrał dzielenie" in wynik.wiersze()[1][2]
     assert wynik.opis_wymarcia() == "Populacja przetrwała wszystkie 50 pokoleń."
 
 
@@ -130,6 +131,18 @@ def test_kopiuj_wyniki_nie_nadpisuje_bez_zgody(tmp_path, dane):
 
     kopiuj_wyniki(dane, cel, nadpisz=True)
     assert (cel / "agenci.csv").read_text(encoding="utf-8") == "nowy agenci.csv"
+
+
+@pytest.mark.parametrize("nadpisz", [False, True])
+def test_kopiuj_wyniki_nie_miesza_plikow_z_dwoch_przebiegow(tmp_path, dane, nadpisz):
+    """Stary dylematy.csv zostałby obok plików przebiegu, który go nie zapisał."""
+    cel = tmp_path / "cel"
+    cel.mkdir()
+    (cel / "dylematy.csv").write_text("stary", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="dylematy.csv z innego przebiegu"):
+        kopiuj_wyniki(dane, cel, nadpisz=nadpisz)
+    assert [plik.name for plik in cel.iterdir()] == ["dylematy.csv"]
 
 
 def test_kopiuj_wyniki_zglasza_brak_pliku(tmp_path, dane):

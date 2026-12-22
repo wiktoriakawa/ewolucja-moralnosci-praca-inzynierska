@@ -14,7 +14,10 @@ PLIKI_OPCJONALNE = ("dylematy.csv",)
 
 @dataclass(frozen=True)
 class Podsumowanie:
-    """Miary z ostatnich pokoleń przebiegu; None, gdy w oknie nie było dylematów."""
+    """Miary z ostatnich pokoleń przebiegu; None, gdy w oknie nie było dylematów.
+
+    S i K liczą wybory agentów, także nieudane próby dzielenia i kradzieży.
+    """
 
     pokolenie_od: int
     pokolenie_do: int
@@ -43,17 +46,17 @@ class Podsumowanie:
             (
                 "Udział dzieleń",
                 _procent(self.S_D) if self.S_D is not None else brak,
-                f"Część z {_calkowita(self.D)} dylematów (sąsiad obok), w których agent dał zasoby.",
+                f"Część z {_calkowita(self.D)} dylematów (sąsiad obok), w których agent wybrał dzielenie.",
             ),
             (
                 "Udział kradzieży",
                 _procent(self.K_D) if self.K_D is not None else brak,
-                "Część dylematów, w których agent próbował ukraść.",
+                "Część dylematów, w których agent wybrał kradzież.",
             ),
             (
                 "Moralność populacji (M_pop)",
                 _liczba(self.M_pop, 2) if self.M_pop is not None else brak,
-                "(dary − kradzieże) / dylematy: od −1 (same kradzieże) do 1 (same dary).",
+                "(wybory dzielenia − wybory kradzieży) / liczba dylematów: od −1 (same kradzieże) do 1 (same dzielenia).",
             ),
         ]
 
@@ -92,12 +95,20 @@ def podsumuj_przebieg(katalog_danych: Path, okno: int = OKNO_PODSUMOWANIA) -> Po
 
 
 def kopiuj_wyniki(katalog_danych: Path, cel: Path, *, nadpisz: bool = False) -> list[Path]:
-    """Kopiuje pliki wyników do folderu `cel`; bez `nadpisz` nie zmienia istniejących plików."""
+    """Kopiuje pliki wyników do folderu `cel`; bez `nadpisz` nie zmienia istniejących plików.
+
+    Gdy w `cel` leży plik opcjonalny, którego ten przebieg nie zapisał, zgłasza ValueError:
+    zestaw zawierałby pliki z dwóch przebiegów.
+    """
     pliki = [katalog_danych / nazwa for nazwa in PLIKI_DO_ZAPISU]
     brakujace = [plik.name for plik in pliki if not plik.is_file()]
     if brakujace:
         raise FileNotFoundError(f"Brak plików wyników: {', '.join(brakujace)}")
-    pliki += [katalog_danych / nazwa for nazwa in PLIKI_OPCJONALNE if (katalog_danych / nazwa).is_file()]
+    for nazwa in PLIKI_OPCJONALNE:
+        if (katalog_danych / nazwa).is_file():
+            pliki.append(katalog_danych / nazwa)
+        elif (cel / nazwa).exists():
+            raise ValueError(f"W folderze jest {nazwa} z innego przebiegu. Wybierz inny folder.")
 
     istniejace = [plik.name for plik in pliki if (cel / plik.name).exists()]
     if istniejace and not nadpisz:
