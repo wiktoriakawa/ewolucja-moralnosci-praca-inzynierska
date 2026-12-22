@@ -2,12 +2,37 @@
 
 import argparse
 from pathlib import Path
+import re
 import sys
 
 from moralnosc.konfiguracja import BladKonfiguracji, wczytaj_konfiguracje
 from moralnosc.petla import uruchom_przebieg
 from moralnosc.seria import BladSerii, wykonaj_serie, wczytaj_serie
-from moralnosc.zapis import przygotuj_zapis
+from moralnosc.zapis import PLIKI_WYNIKOW, przygotuj_zapis, zablokuj_katalog_wynikow
+
+
+NAZWA_GIF = re.compile(r"pokolenie_[0-9]{3,}\.gif", re.IGNORECASE)
+
+
+def _zabezpiecz_wyniki(katalog: Path, *, nadpisz: bool, animacja: bool) -> None:
+    if katalog.exists() and not katalog.is_dir():
+        raise NotADirectoryError(f"Ścieżka wyników {katalog} nie jest katalogiem.")
+    animacje = katalog / "animacje"
+    obcy_katalog = animacje.is_symlink() or animacje.is_junction()
+    if animacja and (obcy_katalog or (animacje.exists() and not animacje.is_dir())):
+        raise OSError(f"Ścieżka {animacje} musi być zwykłym katalogiem.")
+
+    wyniki = [katalog / nazwa for nazwa in PLIKI_WYNIKOW]
+    if not obcy_katalog and animacje.is_dir():
+        wyniki.extend(plik for plik in animacje.iterdir() if NAZWA_GIF.fullmatch(plik.name))
+    istniejace = [plik for plik in wyniki if plik.exists() or plik.is_symlink()]
+    if istniejace and not nadpisz:
+        raise FileExistsError(f"Katalog {katalog} zawiera wyniki. Wybierz inny katalog albo użyj --nadpisz.")
+    for plik in istniejace:
+        if not (plik.is_symlink() or plik.is_file()):
+            raise OSError(f"Nie można zastąpić {plik}: oczekiwano pliku.")
+    for plik in istniejace:
+        plik.unlink()
 
 
 def utworz_parser() -> argparse.ArgumentParser:
@@ -20,6 +45,9 @@ def utworz_parser() -> argparse.ArgumentParser:
         help="uruchom jeden przebieg na podstawie pliku TOML",
     )
     przebieg.add_argument("konfiguracja", type=Path, help="sciezka do pliku TOML")
+    przebieg.add_argument(
+        "--nadpisz", action="store_true", help="zastąp poprzednie wyniki w wybranym katalogu",
+    )
     przebieg.add_argument(
         "--animuj-pokolenia", type=int, nargs="+", metavar="N",
         help="numery pokoleń do zapisania jako GIF (od 0)",
@@ -39,12 +67,23 @@ def utworz_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     """Obsługuje argumenty, uruchamia przebieg i zapisuje jego wyniki."""
+    for strumien in (sys.stdout, sys.stderr):
+        ustaw_kodowanie = getattr(strumien, "reconfigure", None)
+        if ustaw_kodowanie is not None:
+            ustaw_kodowanie(encoding="utf-8")
+
     argumenty = utworz_parser().parse_args(argv)
 
     if argumenty.polecenie == "seria":
+        def raportuj_postep(numer: int, liczba: int, identyfikator: str) -> None:
+            print(f"Przebieg {numer}/{liczba}: {identyfikator}", flush=True)
+
         try:
             definicja = wczytaj_serie(argumenty.definicja)
-            statusy = wykonaj_serie(definicja)
+            statusy = wykonaj_serie(definicja, raportuj_postep=raportuj_postep)
+        except KeyboardInterrupt:
+            print("Przerwano serię (Ctrl+C). Uruchom to samo polecenie, aby ją wznowić.", file=sys.stderr)
+            return 130
         except (BladSerii, BladKonfiguracji, OSError) as blad:
             print(f"Blad serii: {blad}", file=sys.stderr)
             return 2
@@ -54,8 +93,16 @@ def main(argv: list[str] | None = None) -> int:
             if status["blad"]:
                 komunikat += f" ({status['blad']})"
             print(komunikat)
-        return 1 if any(status["status"] == "blad" for status in statusy) else 0
+        return 1 if any(status["status"] != "zakonczony" for status in statusy) else 0
 
+    try:
+        return _wykonaj_pojedynczy_przebieg(argumenty)
+    except KeyboardInterrupt:
+        print("Przerwano przebieg (Ctrl+C).", file=sys.stderr)
+        return 130
+
+
+def _wykonaj_pojedynczy_przebieg(argumenty: argparse.Namespace) -> int:
     try:
         cfg = wczytaj_konfiguracje(argumenty.konfiguracja)
     except (BladKonfiguracji, OSError) as blad:
@@ -76,8 +123,6 @@ def main(argv: list[str] | None = None) -> int:
             ostatnie = cfg["przebieg"]["pokolenia"] - 1
             if not all(0 <= pokolenie <= ostatnie for pokolenie in pokolenia):
                 raise ValueError(f"Numery nagrywanych pokoleń muszą być w zakresie 0–{ostatnie}.")
-            if katalog.exists() and (not katalog.is_dir() or any(katalog.iterdir())):
-                raise ValueError("Przebieg z animacją wymaga nowego lub pustego katalogu wyników.")
             nagranie = NagraniePokolen(
                 katalog / "animacje",
                 pokolenia,
@@ -89,20 +134,24 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     try:
-        zapisz_wyniki = przygotuj_zapis(cfg)
+        with zablokuj_katalog_wynikow(katalog):
+            _zabezpiecz_wyniki(katalog, nadpisz=argumenty.nadpisz, animacja=nagranie is not None)
+            zapisz_wyniki = przygotuj_zapis(cfg)
+            liczba_pokolen = cfg["przebieg"]["pokolenia"]
 
-        def po_pokoleniu(stan, pomiar, maska, awaryjny):
-            zapisz_wyniki(stan, pomiar, maska, awaryjny)
-            if nagranie is not None:
-                sciezka = nagranie.zapisz_gif(stan)
-                if sciezka is not None:
-                    print(f"Zapisano GIF: {sciezka}")
+            def po_pokoleniu(stan, pomiar, maska, awaryjny):
+                zapisz_wyniki(stan, pomiar, maska, awaryjny)
+                print(f"Zakończono pokolenie {stan.pokolenie} (z zakresu 0–{liczba_pokolen - 1}).", flush=True)
+                if nagranie is not None:
+                    sciezka = nagranie.zapisz_gif(stan)
+                    if sciezka is not None:
+                        print(f"Zapisano GIF: {sciezka}")
 
-        stan = uruchom_przebieg(
-            cfg,
-            po_pokoleniu=po_pokoleniu if nagranie is not None else zapisz_wyniki,
-            po_klatce=nagranie.zapamietaj_klatke if nagranie is not None else None,
-        )
+            stan = uruchom_przebieg(
+                cfg,
+                po_pokoleniu=po_pokoleniu,
+                po_klatce=nagranie.zapamietaj_klatke if nagranie is not None else None,
+            )
     except OSError as blad:
         print(f"Blad zapisu: {blad}", file=sys.stderr)
         return 2

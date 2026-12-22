@@ -174,3 +174,41 @@ seria.wykonaj_serie(definicja(Path(sys.argv[1])))
     assert agenci["pokolenie"].unique().tolist() == [0, 1]
     assert len(agenci[agenci["pokolenie"].isin(pokolenia["pokolenie"])]) == 200
     assert len(dylematy) == pokolenia.loc[0, "D"]
+
+    wznowione = seria.wykonaj_serie(definicja(tmp_path))
+    referencyjne = seria.wykonaj_serie(definicja(tmp_path / "bez_przerwy"))
+    assert all(wiersz["status"] == "zakonczony" for wiersz in wznowione)
+    for wynik, wzor in zip(wznowione, referencyjne, strict=True):
+        for plik in ("pokolenia.csv", "agenci.csv", "dylematy.csv"):
+            assert (Path(wynik["katalog"]) / plik).read_bytes() == (Path(wzor["katalog"]) / plik).read_bytes()
+
+
+def test_wznowienie_po_ctrl_c_chroni_gotowy_przebieg(tmp_path, monkeypatch):
+    katalog = tmp_path / "seria"
+    uruchom = seria.uruchom_przebieg
+
+    def przerwij_drugi(cfg, *, po_pokoleniu):
+        def zapisz_i_przerwij(stan, *dane):
+            po_pokoleniu(stan, *dane)
+            if stan.pokolenie == 0 and Path(cfg["zapis"]["katalog"]).name == "test_b_z801":
+                raise KeyboardInterrupt
+
+        return uruchom(cfg, po_pokoleniu=zapisz_i_przerwij)
+
+    with monkeypatch.context() as zmiany:
+        zmiany.setattr(seria, "uruchom_przebieg", przerwij_drugi)
+        with pytest.raises(KeyboardInterrupt):
+            seria.wykonaj_serie(definicja(katalog))
+
+    status_przed = pd.read_csv(katalog / "status.csv")
+    assert status_przed["status"].tolist() == ["zakonczony", "przerwany"]
+    gotowy = Path(status_przed.loc[0, "katalog"])
+    pliki_przed = {plik.name: (plik.read_bytes(), plik.stat().st_mtime_ns) for plik in gotowy.iterdir()}
+
+    wznowione = seria.wykonaj_serie(definicja(katalog))
+
+    assert all(wiersz["status"] == "zakonczony" for wiersz in wznowione)
+    assert float(wznowione[0]["czas_s"]) == status_przed.loc[0, "czas_s"]
+    assert {plik.name: (plik.read_bytes(), plik.stat().st_mtime_ns) for plik in gotowy.iterdir()} == pliki_przed
+    for plik in ("pokolenia.csv", "agenci.csv", "dylematy.csv"):
+        assert (Path(wznowione[1]["katalog"]) / plik).read_bytes() == pliki_przed[plik][0]
