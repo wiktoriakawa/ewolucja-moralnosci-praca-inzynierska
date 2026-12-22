@@ -63,8 +63,32 @@ w katalogu głównym repozytorium:
   Obsługa skrótów `.desktop` zależy od środowiska graficznego.
 
 Polecenie uruchomienia okna z terminala podaje
-[instrukcja instalacji](docs/instalacja.md). Okno startuje z konfiguracją
-referencyjną KM4, a wyniki zapisuje w osobnych katalogach w `wyniki/gui/`.
+[instrukcja instalacji](docs/instalacja.md).
+
+Okno startuje z konfiguracją referencyjną KM4. Najczęściej zmieniane parametry są
+na karcie **Podstawowe**, a ustawienia sieci, selekcji i kosztów znajdziesz
+na karcie **Zaawansowane**.
+
+Aby zapisać animacje, zaznacz **Zapisuj animacje GIF** i podaj numery
+pokoleń oddzielone przecinkiem lub spacją, np. `0, 10, 49`. Numeracja
+zaczyna się od zera. Przycisk **Uruchom** zapisuje konfigurację
+i uruchamia symulację w tle. Każdy przebieg dostaje osobny folder
+w `wyniki/gui/` z plikiem `przebieg.toml`, logiem i podfolderem `dane/`.
+Z okna można otworzyć folder wyników albo wybrać utworzony GIF.
+W Linuksie przyciski otwierania korzystają z `xdg-open`.
+Szczegóły dylematów (`dylematy.csv`) są domyślnie wyłączone w GUI.
+
+Po zakończeniu przebiegu okno przechodzi na kartę **Wyniki**. Są na niej
+cztery liczby z ostatnich 10 pokoleń: średnia liczba żywych na końcu
+pokolenia, udział dzieleń, udział kradzieży i moralność populacji `M_pop`.
+Udziały i `M_pop` liczone są z sum `S`, `K` i `D` w tych pokoleniach, tak
+jak w analizie serii. Liczą wybory agentów, także nieudane próby, a liczniki
+na GIF-ie pokazują tylko udane dary i kradzieże. Po wymarciu karta podaje
+pokolenie, w którym populacja wymarła. Obok widać podgląd zapisanego GIF-a.
+Przycisk **Zapisz CSV…** kopiuje `pokolenia.csv`, `agenci.csv`, `konfiguracja.json`
+oraz, jeśli był zapisany, `dylematy.csv` do wybranego folderu. Przed
+nadpisaniem istniejących plików okno pyta o zgodę. Jeśli w folderze jest
+`dylematy.csv` z innego przebiegu, okno prosi o wybranie innego.
 
 ## Uruchamianie przebiegu
 
@@ -289,6 +313,8 @@ Kolumna `Miss` wskazuje linie, których żaden test nie wykonał.
 
 W [weryfikacji KM4](docs/weryfikacja-km4.md) zebrano wyniki testów
 powtarzalności, walidacji konfiguracji, przerwania zapisu i odczytu danych.
+Instrukcja pomiaru na komputerze wydziałowym i scenariusze NF-01 są opisane
+w [teście odbiorczym konfiguracji KM4](analiza/README.md#test-odbiorczy-konfiguracji-km4).
 
 ## Struktura repozytorium
 
@@ -309,12 +335,14 @@ src/moralnosc/
 ├── sonda.py         # pomiar skłonności sieci agentów w ustalonych sytuacjach
 ├── animacja.py      # zapis GIF-ów dla wybranych pokoleń
 ├── gui.py           # formularz konfiguracji i uruchamiania symulacji
+├── podsumowanie.py  # miary przebiegu wyświetlane w GUI i kopiowanie wyników
 └── zapis.py         # konfiguracja JSON i przyrostowy zapis wyników CSV
 
 konfiguracje/
 ├── bazowa.toml        # bazowa konfiguracja modelu
 ├── kalibracja/         # definicje serii kalibracyjnych
 ├── km4/               # serie odtwarzające pilotaż i badanie wrażliwości KM4
+├── km5/               # test odbiorczy i scenariusze NF-01
 ├── eksperymenty/      # definicje i plan eksperymentów
 ├── generuj_pilotaz.py # generowanie konfiguracji P1–P3
 └── pilotaz/           # konfiguracje przebiegów pilotażowych
@@ -324,7 +352,7 @@ analiza/
 ├── eksploracja.py            # eksploracja wyników całego pilotażu
 ├── kalibracja.py             # analiza serii kalibracyjnych K1–K4
 ├── oplacalnosc_kradziezy.py  # opłacalność kradzieży i ciągi dylematów w pilotażu
-├── weryfikacja.py            # końcowa weryfikacja konfiguracji referencyjnej K5
+├── weryfikacja.py            # test odbiorczy konfiguracji referencyjnej
 ├── eksperymenty_wstepne.py   # analiza eksperymentów wstępnych KM4
 ├── zgodnosc_pilotazu.py      # porównanie wyników z archiwum pilotażu
 ├── test_*.py                 # testy skryptów analizy

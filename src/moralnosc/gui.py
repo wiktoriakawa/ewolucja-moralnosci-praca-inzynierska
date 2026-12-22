@@ -1,5 +1,6 @@
-"""Formularz konfiguracji i uruchamiania pojedynczych przebiegów."""
+"""Formularz konfiguracji, uruchamiania i podsumowania pojedynczych przebiegów."""
 
+from collections.abc import Iterator
 from copy import deepcopy
 from datetime import datetime
 import json
@@ -13,7 +14,10 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import warnings
 
+from PIL import Image, ImageSequence, ImageTk
+
 from moralnosc.konfiguracja import BladKonfiguracji, waliduj_konfiguracje, wczytaj_konfiguracje
+from moralnosc.podsumowanie import kopiuj_wyniki, podsumuj_przebieg
 
 
 KATALOG_REPO = Path(__file__).resolve().parents[2]
@@ -59,6 +63,7 @@ ZAAWANSOWANE = (
     )),
 )
 LISTY = {"siec.tryb": ("softmax", "argmax"), "ewolucja.selekcja": ("top", "prog")}
+WYSOKOSC_PODGLADU = 320  # piksele
 
 
 def _wartosc(klucz: str, tekst: str, domyslna: object) -> object:
@@ -93,6 +98,16 @@ def _zapisz_toml(cfg: dict, sciezka: Path) -> None:
     sciezka.write_text("\n\n".join(fragmenty) + "\n", encoding="utf-8")
 
 
+def _klatki_podgladu(gif: Image.Image) -> Iterator[tuple[Image.Image, int]]:
+    """Zwraca w kółko wszystkie klatki GIF-a: obraz do WYSOKOSC_PODGLADU i czas w ms."""
+    while True:
+        for klatka in ImageSequence.Iterator(gif):
+            skala = min(1.0, WYSOKOSC_PODGLADU / klatka.height)
+            rozmiar = (round(klatka.width * skala), round(klatka.height * skala))
+            obraz = klatka.convert("RGB").resize(rozmiar, Image.Resampling.LANCZOS)
+            yield obraz, klatka.info.get("duration", 50)
+
+
 class Formularz:
     def __init__(self, okno: tk.Tk) -> None:
         self.okno = okno
@@ -106,6 +121,9 @@ class Formularz:
         self.status = tk.StringVar(value="Gotowe do uruchomienia.")
         self.proces: subprocess.Popen | None = None
         self.katalog: Path | None = None
+        self.gif: Image.Image | None = None
+        self.klatki: Iterator[tuple[Image.Image, int]] | None = None
+        self.zadanie_animacji: str | None = None
 
         okno.title("Ewolucja moralności")
         ramka = ttk.Frame(okno, padding=16)
@@ -118,6 +136,10 @@ class Formularz:
         zaawansowane = ttk.Frame(zakladki, padding=12)
         zakladki.add(podstawowe, text="Podstawowe")
         zakladki.add(zaawansowane, text="Zaawansowane")
+        self.zakladki = zakladki
+        self.karta_wynikow = ttk.Frame(zakladki, padding=12)
+        zakladki.add(self.karta_wynikow, text="Wyniki", state="disabled")
+        self._zbuduj_wyniki(self.karta_wynikow)
         podstawowe.columnconfigure(1, weight=1)
         ttk.Label(podstawowe, text="Nazwa przebiegu").grid(row=0, column=0, sticky="w", padx=(0, 12))
         ttk.Entry(podstawowe, textvariable=self.nazwa, width=24).grid(row=0, column=1, sticky="w")
@@ -152,6 +174,40 @@ class Formularz:
         for zmienna in (self.zapis_gif, self.pola["siec.tryb"], self.pola["ewolucja.selekcja"]):
             zmienna.trace_add("write", self._odswiez_pola)
         self._odswiez_pola()
+
+    def _zbuduj_wyniki(self, karta: ttk.Frame) -> None:
+        """Karta z czterema liczbami, informacją o wymarciu, zapisem CSV i podglądem GIF-a."""
+        karta.columnconfigure(0, weight=1)
+        liczby = ttk.LabelFrame(karta, text="Podsumowanie przebiegu", padding=8)
+        liczby.grid(row=0, column=0, sticky="nsew", padx=(0, 8))
+        liczby.columnconfigure(1, weight=1)
+        self.etykiety_liczb = []
+        for wiersz in range(4):
+            nazwa = ttk.Label(liczby)
+            nazwa.grid(row=2 * wiersz, column=0, sticky="w", pady=(6, 0))
+            wartosc = ttk.Label(liczby)
+            wartosc.grid(row=2 * wiersz, column=1, sticky="e", pady=(6, 0))
+            opis = ttk.Label(liczby, wraplength=300, foreground="gray35")
+            opis.grid(row=2 * wiersz + 1, column=0, columnspan=2, sticky="w")
+            self.etykiety_liczb.append((nazwa, wartosc, opis))
+        self.wymarcie = ttk.Label(liczby, wraplength=300)
+        self.wymarcie.grid(row=8, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.sciezka = ttk.Label(liczby, wraplength=300, foreground="gray35")
+        self.sciezka.grid(row=9, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        ttk.Button(liczby, text="Zapisz CSV…", command=self._zapisz_csv).grid(
+            row=10, column=0, sticky="w", pady=(8, 0)
+        )
+        self.zapisano = ttk.Label(liczby, wraplength=300, foreground="gray35")
+        self.zapisano.grid(row=11, column=0, columnspan=2, sticky="w")
+
+        podglad = ttk.LabelFrame(karta, text="Podgląd animacji", padding=8)
+        podglad.grid(row=0, column=1, sticky="nsew")
+        self.wybor_gif = tk.StringVar()
+        self.lista_gif = ttk.Combobox(podglad, textvariable=self.wybor_gif, state="readonly", width=24)
+        self.lista_gif.pack(anchor="w")
+        self.lista_gif.bind("<<ComboboxSelected>>", lambda _zdarzenie: self._pokaz_gif())
+        self.obraz_gif = ttk.Label(podglad, wraplength=280)
+        self.obraz_gif.pack(anchor="w", pady=(8, 0))
 
     def _dodaj_pola(self, grupa: ttk.Frame, pola: tuple, *, start: int = 0) -> None:
         for wiersz, (klucz, etykieta) in enumerate(pola, start=start):
@@ -221,6 +277,8 @@ class Formularz:
             return
 
         self.katalog = katalog
+        self._zatrzymaj_animacje()
+        self.zakladki.tab(self.karta_wynikow, state="disabled")
         self.uruchom.state(["disabled"])
         self.wyniki.state(["!disabled"])
         self.gify.state(["disabled"])
@@ -251,6 +309,77 @@ class Formularz:
         self.status.set(f"{komunikat}\nWyniki: {self.katalog}")
         if any((self.katalog / "dane" / "animacje").glob("*.gif")):
             self.gify.state(["!disabled"])
+        self._pokaz_podsumowanie()
+
+    def _pokaz_podsumowanie(self) -> None:
+        dane = self.katalog / "dane"
+        try:
+            podsumowanie = podsumuj_przebieg(dane)
+        except (OSError, ValueError, KeyError) as blad:
+            self.status.set(f"{self.status.get()}\nNie udało się policzyć podsumowania: {blad}")
+            return
+        for (nazwa, wartosc, opis), tekst in zip(self.etykiety_liczb, podsumowanie.wiersze(), strict=True):
+            for etykieta, napis in zip((nazwa, wartosc, opis), tekst, strict=True):
+                etykieta.configure(text=napis)
+        self.wymarcie.configure(text=podsumowanie.opis_wymarcia())
+        self.sciezka.configure(text=f"Wyniki: {self.katalog}")
+        self.zapisano.configure(text="")
+
+        gify = sorted(plik.name for plik in (dane / "animacje").glob("*.gif"))
+        self.lista_gif.configure(values=gify)
+        self.lista_gif.state(["!disabled" if gify else "disabled"])
+        self.wybor_gif.set(gify[-1] if gify else "")
+        if gify:
+            self._pokaz_gif()
+        else:
+            self.obraz_gif.configure(
+                image="", text="Nie zapisano animacji. Zaznacz „Zapisuj animacje GIF” przed uruchomieniem.",
+            )
+        self.zakladki.tab(self.karta_wynikow, state="normal")
+        self.zakladki.select(self.karta_wynikow)
+
+    def _pokaz_gif(self) -> None:
+        self._zatrzymaj_animacje()
+        try:
+            self.gif = Image.open(self.katalog / "dane" / "animacje" / self.wybor_gif.get())
+        except OSError as blad:
+            self.obraz_gif.configure(image="", text=f"Nie udało się wczytać GIF-a: {blad}")
+            return
+        self.klatki = _klatki_podgladu(self.gif)
+        self._nastepna_klatka()
+
+    def _nastepna_klatka(self) -> None:
+        obraz, czas_ms = next(self.klatki)
+        self.foto_gif = ImageTk.PhotoImage(obraz, master=self.okno)
+        self.obraz_gif.configure(image=self.foto_gif, text="")
+        self.zadanie_animacji = self.okno.after(czas_ms, self._nastepna_klatka)
+
+    def _zatrzymaj_animacje(self) -> None:
+        if self.zadanie_animacji is not None:
+            self.okno.after_cancel(self.zadanie_animacji)
+            self.zadanie_animacji = None
+        if self.gif is not None:
+            self.gif.close()
+            self.gif = None
+
+    def _zapisz_csv(self) -> None:
+        cel = filedialog.askdirectory(parent=self.okno, title="Wybierz folder na pliki wyników", mustexist=True)
+        if not cel:
+            return
+        dane, cel = self.katalog / "dane", Path(cel)
+        try:
+            try:
+                zapisane = kopiuj_wyniki(dane, cel)
+            except FileExistsError as istniejace:
+                if not messagebox.askyesno(
+                    "Pliki już istnieją", f"W wybranym folderze są już: {istniejace}.\nNadpisać je?", parent=self.okno,
+                ):
+                    return
+                zapisane = kopiuj_wyniki(dane, cel, nadpisz=True)
+        except (OSError, ValueError) as blad:
+            messagebox.showerror("Nie udało się zapisać plików", str(blad), parent=self.okno)
+            return
+        self.zapisano.configure(text=f"Zapisano {', '.join(plik.name for plik in zapisane)} w: {cel}")
 
     def _otworz_folder(self) -> None:
         self._otworz(self.katalog)

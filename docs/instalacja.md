@@ -49,5 +49,6 @@ Jeśli brakuje Tkintera, na Windowsie i macOS użyj instalatora z
 Na Linuksie doinstaluj pakiet Tkinter dla używanej wersji Pythona zgodnie
 z instrukcją dystrybucji. Po zmianie Pythona utwórz środowisko `.venv` od nowa.
 
-Wyniki próbnego przebiegu znajdziesz w `wyniki/P1_z101/`. Ostatnie polecenie
-otwiera okno programu.
+Próbny przebieg obejmuje jedno pokolenie i kończy się komunikatem
+`Zakonczono przebieg na pokoleniu 0.`. Wyniki znajdziesz w `wyniki/P1_z101/`.
+Ostatnie polecenie otwiera okno programu.

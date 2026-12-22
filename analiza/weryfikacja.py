@@ -1,4 +1,4 @@
-"""Końcowa weryfikacja wydajności i powtarzalności konfiguracji KM3."""
+"""Test odbiorczy wydajności i powtarzalności konfiguracji referencyjnej."""
 
 import argparse
 import ctypes
@@ -15,16 +15,18 @@ import numpy as np
 import pandas as pd
 
 from analiza.jakosc import analizuj, porownaj_przebiegi
-from moralnosc.seria import wykonaj_serie, wczytaj_serie
+from moralnosc.seria import DefinicjaSerii, wykonaj_serie, wczytaj_serie
 
 
 LIMIT_CZASU_S = 30 * 60
 LIMIT_RAM_B = 8 * 1024**3
 LIMIT_DANYCH_B = 1024**3
+DOMYSLNA_DEFINICJA = Path("konfiguracje/km5/odbior.toml")
+KATALOG_RAPORTOW = Path("wyniki/analiza")
 
 
 class BladWeryfikacji(RuntimeError):
-    """Błąd uniemożliwiający wykonanie pełnej weryfikacji KM3."""
+    """Błąd uniemożliwiający wykonanie pełnej weryfikacji serii."""
 
 
 def _rozmiar_katalogu(katalog: Path) -> int:
@@ -120,9 +122,9 @@ def _srodowisko() -> dict[str, object]:
     }
 
 
-def _zapisz_tabele(podsumowanie: pd.DataFrame, katalog: Path) -> None:
+def _zapisz_tabele(podsumowanie: pd.DataFrame, katalog: Path, nazwa_serii: str) -> None:
     """Zapisuje podsumowanie przebiegów w CSV i w prostej tabeli LaTeX."""
-    podsumowanie.to_csv(katalog / "K5_podsumowanie.csv", index=False)
+    podsumowanie.to_csv(katalog / f"{nazwa_serii}_podsumowanie.csv", index=False)
     wiersze = [
         " & ".join(
             (
@@ -138,7 +140,7 @@ def _zapisz_tabele(podsumowanie: pd.DataFrame, katalog: Path) -> None:
         + r" \\"
         for wiersz in podsumowanie.itertuples(index=False)
     ]
-    (katalog / "K5_podsumowanie.tex").write_text(
+    (katalog / f"{nazwa_serii}_podsumowanie.tex").write_text(
         "\n".join(
             (
                 r"\begin{tabular}{lrrrrrl}",
@@ -155,8 +157,8 @@ def _zapisz_tabele(podsumowanie: pd.DataFrame, katalog: Path) -> None:
     )
 
 
-def _zapisz_wykres(katalog_przebiegu: Path, katalog_wyjscia: Path) -> None:
-    """Tworzy wykres przeżywalności i różnorodności dla przebiegu K5."""
+def _zapisz_wykres(katalog_przebiegu: Path, plik_wykresu: Path) -> None:
+    """Tworzy wykres przeżywalności i różnorodności przebiegu."""
     pokolenia = pd.read_csv(katalog_przebiegu / "pokolenia.csv")
     fig, osie = plt.subplots(2, 1, figsize=(10, 8), sharex=True)
     osie[0].plot(pokolenia["pokolenie"], pokolenia["przezywalnosc"])
@@ -167,7 +169,7 @@ def _zapisz_wykres(katalog_przebiegu: Path, katalog_wyjscia: Path) -> None:
     for os_wykresu in osie:
         os_wykresu.grid(alpha=0.25)
     fig.tight_layout()
-    fig.savefig(katalog_wyjscia / "K5_przebieg.pdf")
+    fig.savefig(plik_wykresu)
     plt.close(fig)
 
 
@@ -175,9 +177,12 @@ def wykonaj_weryfikacje(
     definicja_toml: str | Path,
     katalog_analizy: str | Path,
 ) -> bool:
-    """Uruchamia K5, kontroluje wyniki i zapisuje kompletne podsumowanie."""
+    """Uruchamia serię z pliku i zapisuje kompletne podsumowanie."""
     definicja = wczytaj_serie(definicja_toml)
-    katalog_analizy = Path(katalog_analizy)
+    return _wykonaj_weryfikacje(definicja, Path(katalog_analizy))
+
+
+def _wykonaj_weryfikacje(definicja: DefinicjaSerii, katalog_analizy: Path) -> bool:
     katalog_analizy.mkdir(parents=True, exist_ok=True)
     rozpoczecie = datetime.now().astimezone()
 
@@ -187,7 +192,7 @@ def wykonaj_weryfikacje(
     zakonczone = [status for status in statusy if status["status"] == "zakonczony"]
     if len(zakonczone) != 2 or len(zakonczone) != len(statusy):
         raise BladWeryfikacji(
-            "K5 wymaga dokładnie dwóch nowo zakończonych przebiegów; "
+            f"Seria {definicja.nazwa} wymaga dokładnie dwóch nowo zakończonych przebiegów. "
             "sprawdź status.csv i puste katalogi wynikowe"
         )
 
@@ -224,8 +229,8 @@ def wykonaj_weryfikacje(
         )
 
     podsumowanie = pd.DataFrame(wiersze)
-    _zapisz_tabele(podsumowanie, katalog_analizy)
-    _zapisz_wykres(katalogi[0], katalog_analizy)
+    _zapisz_tabele(podsumowanie, katalog_analizy, definicja.nazwa)
+    _zapisz_wykres(katalogi[0], katalog_analizy / f"{definicja.nazwa}_przebieg.pdf")
 
     szczyt_ram_b = _szczytowa_pamiec_procesu_b()
     nf06 = bool((podsumowanie["czas_s"] <= LIMIT_CZASU_S).all())
@@ -255,7 +260,7 @@ def wykonaj_weryfikacje(
         "powtarzalnosc_NF-03": powtarzalnosc,
         "srodowisko": _srodowisko(),
     }
-    (katalog_analizy / "K5_weryfikacja.json").write_text(
+    (katalog_analizy / f"{definicja.nazwa}_weryfikacja.json").write_text(
         json.dumps(metadane, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
@@ -263,34 +268,36 @@ def wykonaj_weryfikacje(
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Obsługuje końcową weryfikację KM3 z wiersza poleceń."""
+    """Obsługuje test odbiorczy z wiersza poleceń."""
     for strumien in (sys.stdout, sys.stderr):
         ustaw_kodowanie = getattr(strumien, "reconfigure", None)
         if ustaw_kodowanie is not None:
             ustaw_kodowanie(encoding="utf-8")
 
     parser = argparse.ArgumentParser(
-        description="Uruchom K5 i sprawdź wydajność, jakość oraz powtarzalność."
+        description="Sprawdź wydajność, jakość i powtarzalność konfiguracji referencyjnej."
     )
     parser.add_argument(
         "definicja",
         type=Path,
         nargs="?",
-        default=Path("konfiguracje/kalibracja/K5.toml"),
+        default=DOMYSLNA_DEFINICJA,
     )
     parser.add_argument(
         "--wyjscie",
         type=Path,
-        default=Path("wyniki/analiza/K5"),
+        help="katalog raportu (domyślnie wyniki/analiza/<nazwa serii>)",
     )
     argumenty = parser.parse_args(argv)
     try:
-        poprawna = wykonaj_weryfikacje(argumenty.definicja, argumenty.wyjscie)
+        definicja = wczytaj_serie(argumenty.definicja)
+        katalog_analizy = argumenty.wyjscie or KATALOG_RAPORTOW / definicja.nazwa
+        poprawna = _wykonaj_weryfikacje(definicja, katalog_analizy)
     except (BladWeryfikacji, OSError, ValueError) as blad:
-        print(f"Weryfikacja K5 nie powiodła się: {blad}", file=sys.stderr)
+        print(f"Weryfikacja ({argumenty.definicja}) nie powiodła się: {blad}", file=sys.stderr)
         return 2
-    print(f"Podsumowanie zapisano w: {argumenty.wyjscie}")
-    print("Weryfikacja KM3: " + ("OK" if poprawna else "BLEDY"))
+    print(f"Podsumowanie zapisano w: {katalog_analizy}")
+    print(f"Weryfikacja {definicja.nazwa}: " + ("OK" if poprawna else "BLEDY"))
     return 0 if poprawna else 1
 
 
