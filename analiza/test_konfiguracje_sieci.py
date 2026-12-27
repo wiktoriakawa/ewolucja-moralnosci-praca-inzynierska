@@ -81,3 +81,14 @@ def test_kazda_konfiguracja_sieci_ma_odniesienie_z_planu(definicja):
     }
     ocenione = [p for p in docelowe.PRZEWIDYWANIA if p.id == "D"]
     assert len(ocenione) == 7 and not any("k8" in p.wariant[1] for p in ocenione)
+
+
+def test_wykres_powstaje_mimo_wariantu_bez_zaliczonych_przebiegow(tmp_path):
+    pokolenia = pd.DataFrame([
+        {"wariant": f"h{h}{dopisek}", "ziarno": 1001, "pokolenie": p, "zywi_koniec": 10, "zasoby_zywych": 5.0}
+        for h in (0, 8, 16) for dopisek in ("", "_k8") for p in range(3)
+    ])
+
+    sieci.wykres_w_czasie(pokolenia, 3, tmp_path / "D.pdf")
+
+    assert (tmp_path / "D.pdf").stat().st_size > 0

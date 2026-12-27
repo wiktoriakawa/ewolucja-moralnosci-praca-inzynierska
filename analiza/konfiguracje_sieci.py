@@ -112,7 +112,8 @@ def wykres_w_czasie(pokolenia: pd.DataFrame, limit: int, plik: Path) -> None:
                     index="pokolenie", columns="ziarno", values=miara).reindex(range(limit))
                 srednia = (dane.fillna(0) if miara == "zywi_koniec" else dane).mean(axis=1)
                 os.plot(srednia.index, srednia, color=KOLORY_H[h], linewidth=1.6)
-                konce[h] = srednia.dropna().iloc[-1]
+                if srednia.notna().any():  # wariant bez zaliczonych przebiegów nie ma linii
+                    konce[h] = srednia.dropna().iloc[-1]
             os.set_ylim(0, 1.08 * os.get_ylim()[1])
             _podpisz_linie(os, konce)
             os.grid(axis="y", color="0.9", linewidth=0.8)
