@@ -3,8 +3,10 @@
 import csv
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import platform
+from stat import S_IMODE
 
 import numpy as np
 import pandas as pd
@@ -88,6 +90,16 @@ def _wczytaj_csv(sciezka):
     """Wczytuje CSV jako listę słowników, tak jak zrobi to analiza."""
     with sciezka.open(encoding="utf-8", newline="") as plik:
         return list(csv.DictReader(plik))
+
+
+@pytest.mark.skipif(os.name != "posix", reason="prawa plików POSIX")
+def test_zapisz_konfiguracje_respektuje_prawa_nowych_plikow(tmp_path):
+    zwykly_plik = tmp_path / "pokolenia.csv"
+    zwykly_plik.touch()
+
+    konfiguracja = zapis.zapisz_konfiguracje(_cfg(tmp_path), tmp_path)
+
+    assert S_IMODE(konfiguracja.stat().st_mode) == S_IMODE(zwykly_plik.stat().st_mode)
 
 
 def test_zapisz_konfiguracje_zapisuje_cfg_i_metadane(tmp_path, monkeypatch):

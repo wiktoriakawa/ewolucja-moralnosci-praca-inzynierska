@@ -1,0 +1,16 @@
+# Dwa przebiegi kontrolne KM4 z tym samym ziarnem dla NF-03, NF-06 i NF-07.
+[seria]
+nazwa = "odbior"
+bazowa = "konfiguracje/referencyjna_km4.toml"
+katalog = "wyniki/KM5/odbior"
+ziarna = [801]
+
+[stale]
+"przebieg.pokolenia" = 500
+"zapis.dylematy" = true
+
+[[warianty]]
+nazwa = "a"
+
+[[warianty]]
+nazwa = "b"

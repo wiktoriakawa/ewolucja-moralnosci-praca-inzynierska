@@ -214,16 +214,20 @@ def porownaj_pary(miary: pd.DataFrame, porownania: dict | None = None) -> pd.Dat
     """Porównuje warianty na wspólnych ziarnach i liczy percentylowe 95% PU.
 
     `porownania`: {eksperyment: ((seria, wariant, seria_ref, odniesienie), ...)}; domyślnie KM4.
+    Wariant bez żadnego zaliczonego przebiegu daje wiersze „brak danych” (0 par).
     """
     porownania = POROWNANIA if porownania is None else porownania
     po_wariancie = miary.set_index(["seria", "wariant", "ziarno"]).sort_index()
     if not po_wariancie.index.is_unique:
         raise ValueError("Powtórzona para wariant–ziarno w tej samej serii")
+    bez_przebiegow = po_wariancie.iloc[:0].droplevel(["seria", "wariant"])
     rekordy = []
     for eksperyment, zestaw in porownania.items():
         for seria, wariant, seria_ref, odniesienie in zestaw:
-            a = po_wariancie.loc[(seria, wariant)]
-            b = po_wariancie.loc[(seria_ref, odniesienie)]
+            a, b = (
+                po_wariancie.loc[klucz] if klucz in po_wariancie.index else bez_przebiegow
+                for klucz in ((seria, wariant), (seria_ref, odniesienie))
+            )
             roznice = a - b
             for nazwa in roznice:
                 wartosci = roznice[nazwa].dropna().to_numpy(dtype=float)

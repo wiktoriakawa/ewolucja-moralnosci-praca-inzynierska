@@ -1,0 +1,13 @@
+[seria]
+nazwa = "nf01_kradziez"
+bazowa = "konfiguracje/referencyjna_km4.toml"
+katalog = "wyniki/KM5/nf01_kradziez"
+ziarna = [902]
+
+[stale]
+"przebieg.pokolenia" = 30
+"zapis.dylematy" = false
+
+[[warianty]]
+nazwa = "p1"
+"koszty.p" = 1.0

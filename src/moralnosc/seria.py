@@ -1,8 +1,10 @@
 """Definicja, rozwijanie i wykonywanie serii przebiegów."""
 
 import csv
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
+import json
 from pathlib import Path
 import re
 from time import perf_counter
@@ -14,7 +16,7 @@ from moralnosc.konfiguracja import (
     wczytaj_konfiguracje,
 )
 from moralnosc.petla import uruchom_przebieg
-from moralnosc.zapis import przygotuj_zapis
+from moralnosc.zapis import PLIKI_WYNIKOW, przygotuj_zapis, zablokuj_katalog_wynikow
 
 
 KOLUMNY_STATUSU = (
@@ -231,12 +233,87 @@ def _zapisz_statusy(katalog: Path, statusy: list[dict[str, object]]) -> None:
     tymczasowa.replace(sciezka)
 
 
-def wykonaj_serie(definicja: DefinicjaSerii) -> list[dict[str, object]]:
-    """Wykonuje wszystkie przebiegi, zapisując status po każdej zmianie."""
+def _wczytaj_statusy(definicja: DefinicjaSerii, plany: list[PlanPrzebiegu]) -> dict[str, dict[str, object]]:
+    sciezka = definicja.katalog / "status.csv"
+    plany_po_id = {plan.identyfikator: plan for plan in plany}
+    wynik = {}
+    try:
+        plik = sciezka.open(encoding="utf-8", newline="")
+    except FileNotFoundError:
+        return wynik
+    with plik:
+        wiersze = csv.DictReader(plik, strict=True)
+        try:
+            if wiersze.fieldnames != list(KOLUMNY_STATUSU):
+                _blad(str(sciezka), "nieprawidłowy nagłówek")
+            for wiersz in wiersze:
+                if None in wiersz or None in wiersz.values():
+                    _blad(str(sciezka), "niekompletny wiersz")
+                identyfikator = wiersz["id"]
+                plan = plany_po_id.get(identyfikator)
+                if plan is None or identyfikator in wynik:
+                    _blad(str(sciezka), f"niezgodny lub zduplikowany przebieg {identyfikator}")
+                ziarno = int(wiersz["ziarno"])
+                if (
+                    ziarno != plan.ziarno
+                    or wiersz["wariant"] != plan.wariant.nazwa
+                    or Path(wiersz["katalog"]).resolve() != plan.katalog.resolve()
+                ):
+                    _blad(str(sciezka), f"niezgodny plan przebiegu {identyfikator}")
+                if wiersz["status"] not in {"oczekuje", "w_toku", "przerwany", "zakonczony", "pominiety", "blad"}:
+                    _blad(str(sciezka), f"nieznany status przebiegu {identyfikator}")
+                wynik[identyfikator] = {**wiersz, "ziarno": ziarno}
+        except BladSerii:
+            raise
+        except (ValueError, csv.Error) as blad:
+            raise BladSerii(f"{sciezka}: nie można odczytać statusów ({blad})") from blad
+    return wynik
+
+
+def _sprawdz_wznowienie(plan: PlanPrzebiegu, cfg: dict, zakonczony: bool) -> None:
+    pliki = [plan.katalog / nazwa for nazwa in PLIKI_WYNIKOW]
+    for plik in pliki:
+        if plik.is_symlink() or (plik.exists() and not plik.is_file()):
+            _blad(plan.identyfikator, f"nieoczekiwany typ pliku wynikowego {plik}")
+    oczekiwane = pliki if cfg["zapis"]["dylematy"] else pliki[:-1]
+    if zakonczony and not all(plik.is_file() for plik in oczekiwane):
+        _blad(plan.identyfikator, "brakuje plików ukończonego przebiegu")
+    if not zakonczony and not (plan.katalog.exists() and any(plan.katalog.iterdir())):
+        return
+
+    try:
+        zapisana = json.loads(pliki[0].read_text(encoding="utf-8"))["konfiguracja"]
+    except (OSError, ValueError, KeyError, TypeError) as blad:
+        raise BladSerii(f"{plan.identyfikator}: brak wiarygodnej konfiguracji zapisanych wyników") from blad
+    if zapisana != cfg:
+        _blad(plan.identyfikator, "zapisana konfiguracja różni się od bieżącego planu")
+
+
+def wykonaj_serie(
+    definicja: DefinicjaSerii,
+    *,
+    raportuj_postep: Callable[[int, int, str], None] | None = None,
+    wznawiaj: bool = True,
+) -> list[dict[str, object]]:
+    """Wykonuje serię od nowa lub wznawia ją na podstawie zapisanych statusów."""
+    with zablokuj_katalog_wynikow(definicja.katalog):
+        return _wykonaj_serie(definicja, raportuj_postep, wznawiaj)
+
+
+def _wykonaj_serie(
+    definicja: DefinicjaSerii,
+    raportuj_postep: Callable[[int, int, str], None] | None,
+    wznawiaj: bool,
+) -> list[dict[str, object]]:
     bazowa = wczytaj_baze(definicja.bazowa)
     plany = rozwin_serie(definicja)
+    poprzednie = _wczytaj_statusy(definicja, plany)
+    if not wznawiaj and any(plan.katalog.exists() and any(plan.katalog.iterdir()) for plan in plany):
+        _blad(definicja.nazwa, "pomiar wymaga pustych katalogów przebiegów")
+    if not wznawiaj:
+        poprzednie = {}
     statusy = [
-        {
+        poprzednie.get(plan.identyfikator, {
             "id": plan.identyfikator,
             "wariant": plan.wariant.nazwa,
             "ziarno": plan.ziarno,
@@ -244,36 +321,54 @@ def wykonaj_serie(definicja: DefinicjaSerii) -> list[dict[str, object]]:
             "czas_s": "",
             "katalog": str(plan.katalog),
             "blad": "",
-        }
+        })
         for plan in plany
     ]
+    odzyskiwane = {}
+    for plan, status in zip(plany, statusy, strict=True):
+        if plan.katalog.is_symlink() or plan.katalog.is_junction():
+            _blad(plan.identyfikator, "katalog przebiegu jest dowiązaniem")
+        if status["status"] in {"zakonczony", "w_toku", "przerwany"}:
+            cfg = zbuduj_konfiguracje(definicja, plan, bazowa)
+            _sprawdz_wznowienie(plan, cfg, zakonczony=status["status"] == "zakonczony")
+            odzyskiwane[plan.identyfikator] = cfg
     _zapisz_statusy(definicja.katalog, statusy)
 
-    for plan, status in zip(plany, statusy):
-        if plan.katalog.exists() and any(plan.katalog.iterdir()):
-            status["status"] = "pominiety"
-            status["blad"] = "katalog wynikowy nie jest pusty"
-            _zapisz_statusy(definicja.katalog, statusy)
+    for numer, (plan, status) in enumerate(zip(plany, statusy, strict=True), start=1):
+        if raportuj_postep is not None:
+            raportuj_postep(numer, len(plany), plan.identyfikator)
+        if status["status"] == "zakonczony":
             continue
 
-        status["status"] = "w_toku"
-        _zapisz_statusy(definicja.katalog, statusy)
-        poczatek = perf_counter()
-        try:
-            cfg = zbuduj_konfiguracje(definicja, plan, bazowa)
-            callback = przygotuj_zapis(cfg)
-            uruchom_przebieg(cfg, po_pokoleniu=callback)
-        except KeyboardInterrupt:
-            status["status"] = "przerwany"
+        cfg = odzyskiwane.get(plan.identyfikator)
+        with zablokuj_katalog_wynikow(plan.katalog):
+            if cfg is None and plan.katalog.exists() and any(plan.katalog.iterdir()):
+                if status["status"] != "blad":
+                    status.update(status="pominiety", blad="niepusty katalog bez statusu umożliwiającego wznowienie")
+                    _zapisz_statusy(definicja.katalog, statusy)
+                continue
+            if cfg is not None:
+                _sprawdz_wznowienie(plan, cfg, zakonczony=False)
+
+            poczatek = perf_counter()
+            try:
+                if cfg is None:
+                    cfg = zbuduj_konfiguracje(definicja, plan, bazowa)
+                status.update(status="w_toku", czas_s="", blad="")
+                _zapisz_statusy(definicja.katalog, statusy)
+                callback = przygotuj_zapis(cfg)
+                uruchom_przebieg(cfg, po_pokoleniu=callback)
+            except KeyboardInterrupt:
+                status["status"] = "przerwany"
+                status["czas_s"] = round(perf_counter() - poczatek, 3)
+                _zapisz_statusy(definicja.katalog, statusy)
+                raise
+            except Exception as blad:
+                status["status"] = "blad"
+                status["blad"] = f"{type(blad).__name__}: {blad}"
+            else:
+                status["status"] = "zakonczony"
             status["czas_s"] = round(perf_counter() - poczatek, 3)
             _zapisz_statusy(definicja.katalog, statusy)
-            raise
-        except Exception as blad:
-            status["status"] = "blad"
-            status["blad"] = f"{type(blad).__name__}: {blad}"
-        else:
-            status["status"] = "zakonczony"
-        status["czas_s"] = round(perf_counter() - poczatek, 3)
-        _zapisz_statusy(definicja.katalog, statusy)
 
     return statusy

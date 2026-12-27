@@ -1,0 +1,13 @@
+[seria]
+nazwa = "nf01_dar"
+bazowa = "konfiguracje/referencyjna_km4.toml"
+katalog = "wyniki/KM5/nf01_dar"
+ziarna = [902]
+
+[stale]
+"przebieg.pokolenia" = 30
+"zapis.dylematy" = false
+
+[[warianty]]
+nazwa = "k8"
+"koszty.k_dar" = 8.0

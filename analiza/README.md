@@ -217,32 +217,48 @@ oraz wykresy:
 | K3 | `K3_roznorodnosc.pdf`, `K3_odziedziczalnosc.pdf` |
 | K4 | `K4_kontakty.pdf` |
 
-## Końcowa weryfikacja KM3
+## Test odbiorczy konfiguracji KM4
 
-Moduł `weryfikacja.py` wykonuje serię K5 i automatycznie sprawdza pełny
-przepływ konfiguracji referencyjnej. K5 składa się z dwóch przebiegów po
-500 pokoleń, wykonanych z tym samym ziarnem w osobnych katalogach.
+Domyślna seria `konfiguracje/km5/odbior.toml` wykonuje dwa przebiegi
+konfiguracji referencyjnej KM4 po 500 pokoleń, z ziarnem 801 i włączonym
+zapisem dylematów. Uruchom test w katalogu głównym repozytorium po
+zainstalowaniu zależności. Przy ponownym pomiarze wybierz świeży katalog
+wyników w definicji serii albo przenieś poprzedni katalog `wyniki/KM5/odbior`.
 
-Przed uruchomieniem katalog `wyniki/K5` nie może zawierać wyników tych
-przebiegów. Z katalogu głównego repozytorium należy wykonać:
+```bash
+PYTHONPATH=src python -m analiza.weryfikacja
+```
 
 ```powershell
 $env:PYTHONPATH = "src"
 python -m analiza.weryfikacja
 ```
 
-Skrypt kolejno:
+Skrypt porównuje pliki CSV bajt w bajt (NF-03), wykonuje kontrolę jakości
+i sprawdza limity na przebieg: 30 minut (NF-06) i 1 GiB danych (NF-07).
+Szczyt pamięci całego procesu weryfikacji, razem z analizą CSV, porównuje
+z limitem 8 GiB. Surowe wyniki trafiają do `wyniki/KM5/odbior`.
 
-- uruchamia oba przebiegi K5;
-- wykonuje kontrolę jakości każdego przebiegu;
-- porównuje trzy pliki CSV w celu sprawdzenia powtarzalności NF-03;
-- sprawdza limity czasu, pamięci i rozmiaru danych;
-- zapisuje parametry komputera i środowiska programistycznego;
-- tworzy tabelę CSV, tabelę LaTeX i wykres przebiegu referencyjnego.
+Z katalogu `wyniki/analiza/odbior` zachowaj `odbior_weryfikacja.json`
+(szczyt pamięci, parametry komputera, łączny czas i wyniki kontroli)
+oraz `odbior_podsumowanie.csv` (czas i rozmiar danych każdego przebiegu).
+Powstają też tabela LaTeX i wykres PDF. Kod wyjścia `0` oznacza zaliczenie,
+`1` oznacza niespełniony warunek, a `2` błąd wykonania weryfikacji.
 
-Surowe wyniki trafiają do `wyniki/K5`, a podsumowanie domyślnie do
-`wyniki/analiza/K5`. Najważniejsze miary i wyniki wymagań niefunkcjonalnych
-znajdują się w pliku `K5_weryfikacja.json`.
+Starszą serię KM3 uruchomisz przez `python -m analiza.weryfikacja konfiguracje/kalibracja/K5.toml`.
+Jej raporty trafiają domyślnie do `wyniki/analiza/K5`. Opcja `--wyjscie`
+zmienia katalog raportu.
+
+### Krótkie scenariusze NF-01
+
+Przy ustawionym `PYTHONPATH=src` można uruchomić każdy wariant osobno.
+Każda definicja używa ziarna 902 i planuje 30 pokoleń.
+
+```bash
+python -m moralnosc seria konfiguracje/km5/nf01_niedobor.toml
+python -m moralnosc seria konfiguracje/km5/nf01_kradziez.toml
+python -m moralnosc seria konfiguracje/km5/nf01_dar.toml
+```
 
 ## Eksperymenty wstępne KM4
 

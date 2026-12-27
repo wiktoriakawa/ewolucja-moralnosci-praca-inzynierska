@@ -155,6 +155,12 @@ PYTHONPATH=src python -m moralnosc przebieg konfiguracje/pilotaz/P1_z101.toml
 Po zakończeniu powstają plik `konfiguracja.json` oraz pliki
 `pokolenia.csv`, `agenci.csv` i `dylematy.csv`.
 
+Jeśli w katalogu są już wyniki, `przebieg` zatrzymuje się przed zapisem.
+Użyj `--nadpisz`, aby zastąpić pliki wynikowe tego przebiegu, w tym
+wcześniejsze animacje `pokolenie_*.gif`. Pozostałe pliki w katalogu
+wyników są zachowywane. W terminalu widać numer zakończonego pokolenia.
+Przerwanie przez `Ctrl+C` kończy się krótkim komunikatem i kodem `130`.
+
 Opcja `zapis.dylematy` jest domyślnie ustawiona na `true`. Ustawienie
 `dylematy = false` w sekcji `[zapis]` wyłącza szczegółowy plik `dylematy.csv`.
 Liczniki dylematów i pozostałe dane w `pokolenia.csv` oraz `agenci.csv`
@@ -238,8 +244,8 @@ w trakcie symulacji.
 
 ### Animacja ruchu agentów
 
-Wybierz numery pokoleń liczone od zera i ustaw w pliku TOML nowy lub pusty
-katalog `zapis.katalog`.
+Wybierz numery pokoleń liczone od zera i ustaw w pliku TOML katalog
+`zapis.katalog` bez wcześniejszych wyników lub podaj `--nadpisz`.
 
 ```powershell
 $env:PYTHONPATH = "src"
@@ -286,12 +292,19 @@ Linux:
 PYTHONPATH=src python -m moralnosc seria konfiguracje/kalibracja/K1.toml
 ```
 
-Postęp i błędy są zapisywane w pliku `status.csv` w katalogu serii. Istniejące
-niepuste katalogi przebiegów nie są nadpisywane.
+Terminal pokazuje numer bieżącego przebiegu, a plik `status.csv` w katalogu
+serii przechowuje postęp, czasy i błędy. Aby wznowić serię, wykonaj to samo
+polecenie z tą samą konfiguracją. Przebiegi ze statusem `zakonczony`
+zachowują wyniki i czas. Przebiegi `przerwany` oraz `w_toku` liczą się od
+początku z tym samym ziarnem. Program zgłasza konflikt, jeśli zapisana
+konfiguracja się różni albo katalog zawiera wyniki bez wiarygodnego statusu.
+Przebieg ze statusem `blad` zostanie uruchomiony ponownie tylko wtedy, gdy
+jego katalog wynikowy jest pusty lub jeszcze nie istnieje.
 
 Po przerwaniu serii przez `Ctrl+C` bieżący przebieg otrzymuje status
-`przerwany`. Jeżeli przerwano zapis pokolenia, program cofa dopisane
-w jego trakcie dane. Wcześniejsze pokolenia pozostają w plikach.
+`przerwany`, a polecenie kończy się krótkim komunikatem i kodem `130`.
+Jeżeli przerwano zapis pokolenia, program cofa dopisane w jego trakcie
+dane. Wcześniejsze pokolenia pozostają w plikach do ponownego uruchomienia.
 
 Po nagłym zakończeniu procesu status może pozostać `w_toku`. W takiej
 sytuacji za zapisane uznaje się pokolenia z pełnym wierszem zakończonym
@@ -380,6 +393,8 @@ Kolumna `Miss` wskazuje linie, których żaden test nie wykonał.
 
 W [weryfikacji KM4](docs/weryfikacja-km4.md) zebrano wyniki testów
 powtarzalności, walidacji konfiguracji, przerwania zapisu i odczytu danych.
+Instrukcja pomiaru na komputerze wydziałowym i scenariusze NF-01 są opisane
+w [teście odbiorczym konfiguracji KM4](analiza/README.md#test-odbiorczy-konfiguracji-km4).
 
 ## Struktura repozytorium
 
@@ -410,7 +425,7 @@ analiza/
 ├── eksploracja.py            # eksploracja wyników całego pilotażu
 ├── kalibracja.py             # analiza serii kalibracyjnych K1–K4
 ├── oplacalnosc_kradziezy.py  # opłacalność kradzieży i ciągi dylematów w pilotażu
-├── weryfikacja.py            # końcowa weryfikacja konfiguracji referencyjnej K5
+├── weryfikacja.py            # test odbiorczy konfiguracji referencyjnej
 ├── test_*.py                 # testy skryptów analizy
 └── README.md                 # instrukcja uruchamiania analizy
 
