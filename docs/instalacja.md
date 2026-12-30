@@ -48,6 +48,8 @@ Jeśli brakuje Tkintera, na Windowsie i macOS użyj instalatora z
 [python.org](https://www.python.org/downloads/) z obsługą Tcl/Tk.
 Na Linuksie doinstaluj pakiet Tkinter dla używanej wersji Pythona zgodnie
 z instrukcją dystrybucji. Po zmianie Pythona utwórz środowisko `.venv` od nowa.
+Jeśli `python3` na macOS wskazuje starszą wersję mimo instalacji nowszej,
+użyj jej jawnie, np. `python3.14 -m venv .venv` (oraz `python3.14 -m tkinter`).
 
 Próbny przebieg obejmuje jedno pokolenie i kończy się komunikatem
 `Zakonczono przebieg na pokoleniu 0.`. Wyniki znajdziesz w `wyniki/P1_z101/`.
