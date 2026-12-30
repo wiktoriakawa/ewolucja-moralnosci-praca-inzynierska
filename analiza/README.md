@@ -309,6 +309,26 @@ przy tworzeniu następnego pokolenia. W porównaniach `bez_top`,
 `bez_skal` i `tau2` odejmujemy wynik uproszczonego wariantu od
 pełnej konfiguracji KM4, czyli `E3/p0.5`.
 
+### Porównanie z archiwum pilotażu KM4
+
+Serie E2, E3 i E4 z katalogu `konfiguracje/km4/` odtwarzają warianty
+pilotażu z 19 listopada. Każda zapisuje wyniki bez `dylematy.csv`.
+Archiwalne pliki `E2.csv`, `E3.csv` i `E4.csv` znajdują się poza repozytorium.
+Po uruchomieniu odpowiedniej serii wykonaj, np. dla E2, polecenie:
+
+```text
+python -m analiza.zgodnosc_pilotazu wyniki/KM4/E2 "sciezka/do/archiwum/E2.csv"
+```
+
+W poleceniu można podstawić E3 lub E4. Do skróconej próby użyj kopii
+definicji TOML z ziarnami `[901, 902, 903]`, ustawieniem
+`"przebieg.pokolenia" = 20` i osobnym katalogiem wyników.
+Porównanie obejmuje wykonane warianty i ziarna w granicach limitu pokoleń
+z konfiguracji przebiegu. Liczniki są porównywane dokładnie, a różnorodność
+i dostępne kolumny sondy z tolerancją bezwzględną `1e-12`.
+Warianty nieobecne w archiwum są pomijane, brak ziarna lub pokolenia
+dla wariantu obecnego w archiwum jest błędem.
+
 Do sprawdzenia zgodności z ablacją z 25 listopada użyj pliku CSV
 z danymi poszczególnych pokoleń z archiwum
 `asystent/Lab04/ablacja_2026-11-25/`. Skrypt rozpoznaje archiwalne
